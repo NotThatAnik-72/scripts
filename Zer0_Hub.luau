@@ -803,7 +803,7 @@ mainWindow.ClipsDescendants = true
 mainWindow.Parent = screenGui
 
 local windowCorner = Instance.new("UICorner")
-windowCorner.CornerRadius = UDim.new(0, 14)
+windowCorner.CornerRadius = UDim.new(0, 18)
 windowCorner.Parent = mainWindow
 
 local windowStroke = Instance.new("UIStroke")
@@ -819,6 +819,7 @@ topBar.Size = UDim2.new(1, 0, 0, 46)
 topBar.Position = UDim2.new(0, 0, 0, 0)
 topBar.BackgroundColor3 = UI.Black
 topBar.BorderSizePixel = 0
+topBar.BackgroundTransparency = 1
 topBar.ZIndex = 10
 topBar.Parent = mainWindow
 
@@ -930,6 +931,7 @@ bodyFrame.Size = UDim2.new(1, 0, 1, -46)
 bodyFrame.Position = UDim2.new(0, 0, 0, 46)
 bodyFrame.BackgroundColor3 = UI.Black
 bodyFrame.BorderSizePixel = 0
+bodyFrame.BackgroundTransparency = 1
 bodyFrame.ZIndex = 2
 bodyFrame.Parent = mainWindow
 
@@ -940,6 +942,7 @@ leftSidebar.Size = UDim2.new(0, SIDEBAR_WIDTH, 1, 0)
 leftSidebar.Position = UDim2.new(0, 0, 0, 0)
 leftSidebar.BackgroundColor3 = UI.Black
 leftSidebar.BorderSizePixel = 0
+leftSidebar.BackgroundTransparency = 1
 leftSidebar.ZIndex = 3
 leftSidebar.Parent = bodyFrame
 
@@ -971,6 +974,7 @@ rightContent.Size = UDim2.new(1, -SIDEBAR_WIDTH, 1, 0)
 rightContent.Position = UDim2.new(0, SIDEBAR_WIDTH, 0, 0)
 rightContent.BackgroundColor3 = UI.Black
 rightContent.BorderSizePixel = 0
+rightContent.BackgroundTransparency = 1
 rightContent.ClipsDescendants = false
 rightContent.ZIndex = 3
 rightContent.Parent = bodyFrame
@@ -986,6 +990,7 @@ confirmBackdrop.BorderSizePixel = 0
 confirmBackdrop.Visible = false
 confirmBackdrop.ZIndex = 30
 confirmBackdrop.Parent = mainWindow
+Instance.new("UICorner", confirmBackdrop).CornerRadius = UDim.new(0, 18)
 
 local confirmCard = Instance.new("Frame")
 confirmCard.Name = "ConfirmCard"
@@ -1046,10 +1051,10 @@ cancelStroke.Thickness = 1
 local confirmCloseBtn = Instance.new("TextButton")
 confirmCloseBtn.Name = "ConfirmCloseBtn"
 confirmCloseBtn.Text = "Close"
-confirmCloseBtn.TextColor3 = UI.White
+confirmCloseBtn.TextColor3 = UI.Black
 confirmCloseBtn.Font = Enum.Font.GothamMedium
 confirmCloseBtn.TextSize = 11
-confirmCloseBtn.BackgroundColor3 = UI.DangerHover
+confirmCloseBtn.BackgroundColor3 = UI.White
 confirmCloseBtn.Size = UDim2.new(0, 104, 0, 30)
 confirmCloseBtn.Position = UDim2.new(1, -120, 1, -42)
 confirmCloseBtn.BorderSizePixel = 0
@@ -1135,22 +1140,26 @@ local circleWasDragged = makeDraggable(circleBtn, circleBtn, function()
 	return not isMinimizedCircle
 end)
 
+local circlePos = LEFT_MIDDLE_POS
+local closePicker = function() end
+
 local function minimizeToCircle()
 	if isMinimizedCircle then return end
 	if confirmOpen then
 		setConfirmPopup(false)
 	end
+	closePicker()
 	isMinimizedCircle = true
 	preCirclePos = mainWindow.Position
 	preCircleSize = isMaximized and NORMAL_SIZE or mainWindow.Size
 
-	circleBtn.Position = LEFT_MIDDLE_POS
+	circleBtn.Position = circlePos
 	circleBtn.Size = UDim2.new(0, 8, 0, 8)
 	circleBtn.TextTransparency = 1
 
 	local shrinkTween = tween(mainWindow, {
 		Size = UDim2.new(0, 38, 0, 38),
-		Position = LEFT_MIDDLE_POS,
+		Position = circlePos,
 	}, 0.2, Enum.EasingStyle.Quint, Enum.EasingDirection.In)
 
 	tween(windowCorner, {CornerRadius = UDim.new(1, 0)}, 0.18)
@@ -1169,17 +1178,18 @@ end
 local function restoreFromCircle()
 	if not isMinimizedCircle then return end
 	isMinimizedCircle = false
+	circlePos = circleBtn.Position
 
 	local openPos = isMaximized and MAX_POS or preCirclePos
 	local openSize = isMaximized and MAX_SIZE or preCircleSize
 
 	circleBtn.Visible = false
 	mainWindow.Size = UDim2.new(0, 38, 0, 38)
-	mainWindow.Position = LEFT_MIDDLE_POS
+	mainWindow.Position = circlePos
 	windowCorner.CornerRadius = UDim.new(1, 0)
 	mainWindow.Visible = true
 
-	tween(windowCorner, {CornerRadius = UDim.new(0, 14)}, 0.22)
+	tween(windowCorner, {CornerRadius = UDim.new(0, 18)}, 0.22)
 	tween(mainWindow, {
 		Size = openSize,
 		Position = openPos,
@@ -1213,6 +1223,7 @@ end)
 
 closeBtn.MouseButton1Click:Connect(function()
 	if isMinimizedCircle then return end
+	closePicker()
 	setConfirmPopup(not confirmOpen)
 end)
 
@@ -1265,6 +1276,7 @@ local function createTab(tabName, orderIndex)
 	page.Position = UDim2.new(0, 0, 0, 0)
 	page.BackgroundColor3 = UI.Black
 	page.BorderSizePixel = 0
+	page.BackgroundTransparency = 1
 	page.ScrollBarThickness = 3
 	page.ScrollBarImageColor3 = UI.LineBright
 	page.CanvasSize = UDim2.new(0, 0, 0, 260)
@@ -1319,6 +1331,8 @@ local function createTab(tabName, orderIndex)
 			info.page.Visible = selected
 			if selected then
 				info.page.CanvasPosition = Vector2.zero
+				info.page.Position = UDim2.new(0, 0, 0, 24)
+				tween(info.page, {Position = UDim2.new(0, 0, 0, 0)}, 0.3)
 				tween(info.button, {BackgroundColor3 = UI.Raised}, 0.15)
 				tween(info.label, {TextColor3 = UI.White}, 0.15)
 				tween(info.indicator, {BackgroundTransparency = 0}, 0.15)
@@ -1337,8 +1351,8 @@ local function createTab(tabName, orderIndex)
 end
 
 -- Sections start MINIMIZED by default with an arrow on the LEFT side of the header
-local function createCollapsibleSection(parentPage, sectionTitle, orderIndex)
-	local expanded = false -- Default minimized
+local function createCollapsibleSection(parentPage, sectionTitle, orderIndex, startOpen)
+	local expanded = startOpen == true
 
 	local card = Instance.new("Frame")
 	card.Name = sectionTitle .. "Section"
@@ -1443,6 +1457,12 @@ local function createCollapsibleSection(parentPage, sectionTitle, orderIndex)
 		syncHeight(false)
 	end)
 
+	if expanded then
+		leftArrow.Text = "v"
+		titleLbl.TextColor3 = UI.White
+		leftArrow.TextColor3 = UI.White
+		task.defer(syncHeight, true)
+	end
 	syncHeight(true)
 
 	return {
@@ -1553,7 +1573,20 @@ local function addButton(sectionObj, btnText, orderIdx, callback)
 		tween(btn, {BackgroundColor3 = UI.Raised}, 0.12)
 		tween(stroke, {Color = UI.Line}, 0.12)
 	end)
+	btn.ClipsDescendants = true
 	btn.MouseButton1Click:Connect(function()
+		local ripple = Instance.new("Frame")
+		ripple.AnchorPoint = Vector2.new(0.5, 0.5)
+		ripple.Position = UDim2.new(0.5, 0, 0.5, 0)
+		ripple.Size = UDim2.new(0, 0, 0, 0)
+		ripple.BackgroundColor3 = UI.White
+		ripple.BackgroundTransparency = 0.75
+		ripple.ZIndex = 8
+		ripple.Parent = btn
+		Instance.new("UICorner", ripple).CornerRadius = UDim.new(1, 0)
+		tween(ripple, {Size = UDim2.new(0, 320, 0, 320), BackgroundTransparency = 1}, 0.45).Completed:Connect(function()
+			ripple:Destroy()
+		end)
 		tween(btn, {BackgroundColor3 = UI.Active}, 0.08)
 		task.delay(0.08, function()
 			if btn and btn.Parent then
@@ -1569,216 +1602,152 @@ local function addSlider(sectionObj, labelText, minVal, maxVal, defaultVal, incr
 	local step = increment or 1
 	local val = math.clamp(defaultVal or minVal, minVal, maxVal)
 
-	local container = Instance.new("Frame")
-	container.LayoutOrder = orderIdx or 1
-	container.Size = UDim2.new(1, 0, 0, 46)
-	container.BackgroundColor3 = UI.Raised
-	container.BorderSizePixel = 0
-	container.ZIndex = 7
-	container.Parent = sectionObj.container
-	Instance.new("UICorner", container).CornerRadius = UDim.new(0, 8)
+	local function make(class, props, parent)
+		local obj = Instance.new(class)
+		for k, v in pairs(props) do obj[k] = v end
+		obj.Parent = parent
+		return obj
+	end
+	local function round(obj, r)
+		make("UICorner", {CornerRadius = r or UDim.new(1, 0)}, obj)
+	end
 
-	local lbl = Instance.new("TextLabel")
-	lbl.Text = labelText
-	lbl.TextColor3 = UI.White
-	lbl.Font = Enum.Font.GothamMedium
-	lbl.TextSize = 12
-	lbl.TextXAlignment = Enum.TextXAlignment.Left
-	lbl.BackgroundTransparency = 1
-	lbl.Size = UDim2.new(0.72, 0, 0, 18)
-	lbl.Position = UDim2.new(0, 10, 0, 5)
-	lbl.ZIndex = 8
-	lbl.Parent = container
+	local container = make("Frame", {LayoutOrder = orderIdx or 1, Size = UDim2.new(1, 0, 0, 52), BackgroundColor3 = UI.Raised, BorderSizePixel = 0, ZIndex = 7}, sectionObj.container)
+	round(container, UDim.new(0, 10))
+	make("TextLabel", {Text = labelText, TextColor3 = UI.White, Font = Enum.Font.GothamMedium, TextSize = 12, TextXAlignment = Enum.TextXAlignment.Left, BackgroundTransparency = 1, Size = UDim2.new(0.7, 0, 0, 18), Position = UDim2.new(0, 10, 0, 5), ZIndex = 8}, container)
+	local valLbl = make("TextLabel", {Text = tostring(val), TextColor3 = UI.White, Font = Enum.Font.GothamBold, TextSize = 12, TextXAlignment = Enum.TextXAlignment.Right, BackgroundTransparency = 1, Size = UDim2.new(0.25, 0, 0, 18), Position = UDim2.new(0.75, -10, 0, 5), ZIndex = 8}, container)
 
-	local valLbl = Instance.new("TextLabel")
-	valLbl.Text = tostring(val)
-	valLbl.TextColor3 = UI.TextSoft
-	valLbl.Font = Enum.Font.GothamBold
-	valLbl.TextSize = 12
-	valLbl.TextXAlignment = Enum.TextXAlignment.Right
-	valLbl.BackgroundTransparency = 1
-	valLbl.Size = UDim2.new(0.24, 0, 0, 18)
-	valLbl.Position = UDim2.new(0.74, 0, 0, 5)
-	valLbl.ZIndex = 8
-	valLbl.Parent = container
-
-	local track = Instance.new("Frame")
-	track.Size = UDim2.new(1, -20, 0, 6)
-	track.Position = UDim2.new(0, 10, 0, 30)
-	track.BackgroundColor3 = UI.Black
-	track.BorderSizePixel = 0
-	track.ZIndex = 8
-	track.Parent = container
-	Instance.new("UICorner", track).CornerRadius = UDim.new(1, 0)
-
+	local hit = make("TextButton", {Text = "", AutoButtonColor = false, BackgroundTransparency = 1, Size = UDim2.new(1, -28, 0, 24), Position = UDim2.new(0, 14, 0, 25), ZIndex = 10}, container)
+	local track = make("Frame", {Size = UDim2.new(1, 0, 0, 6), Position = UDim2.new(0, 0, 0.5, -3), BackgroundColor3 = UI.Black, BorderSizePixel = 0, ZIndex = 8}, hit)
+	round(track)
 	local ratio = (maxVal > minVal) and ((val - minVal) / (maxVal - minVal)) or 0
-	local fill = Instance.new("Frame")
-	fill.Size = UDim2.new(ratio, 0, 1, 0)
-	fill.BackgroundColor3 = UI.White
-	fill.BorderSizePixel = 0
-	fill.ZIndex = 9
-	fill.Parent = track
-	Instance.new("UICorner", fill).CornerRadius = UDim.new(1, 0)
+	local fill = make("Frame", {Size = UDim2.new(ratio, 0, 1, 0), BackgroundColor3 = UI.White, BorderSizePixel = 0, ZIndex = 9}, track)
+	round(fill)
+	local knob = make("Frame", {AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.new(0, 14, 0, 14), Position = UDim2.new(ratio, 0, 0.5, 0), BackgroundColor3 = UI.White, BorderSizePixel = 0, ZIndex = 10}, track)
+	round(knob)
 
-	local dragging = false
-	local function updateFromInput(inputX)
-		local rel = math.clamp((inputX - track.AbsolutePosition.X) / math.max(track.AbsoluteSize.X, 1), 0, 1)
-		local raw = minVal + rel * (maxVal - minVal)
-		local snapped = math.floor((raw / step) + 0.5) * step
+	local activeInput = nil
+	local page = nil
+	local function update(x)
+		local rel = math.clamp((x - track.AbsolutePosition.X) / math.max(track.AbsoluteSize.X, 1), 0, 1)
+		local snapped = math.floor((minVal + rel * (maxVal - minVal)) / step + 0.5) * step
 		val = math.clamp(tonumber(string.format("%.4f", snapped)) or minVal, minVal, maxVal)
-		local newRatio = (maxVal > minVal) and ((val - minVal) / (maxVal - minVal)) or 0
-		fill.Size = UDim2.new(newRatio, 0, 1, 0)
+		local r = (maxVal > minVal) and ((val - minVal) / (maxVal - minVal)) or 0
+		tween(fill, {Size = UDim2.new(r, 0, 1, 0)}, 0.08)
+		tween(knob, {Position = UDim2.new(r, 0, 0.5, 0)}, 0.08)
 		valLbl.Text = tostring(val)
 		callback(val)
 	end
 
-	track.InputBegan:Connect(function(input)
+	hit.InputBegan:Connect(function(input)
 		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-			dragging = true
-			updateFromInput(input.Position.X)
+			activeInput = input
+			page = container:FindFirstAncestorWhichIsA("ScrollingFrame")
+			if page then page.ScrollingEnabled = false end
+			tween(knob, {Size = UDim2.new(0, 20, 0, 20)}, 0.12)
+			update(input.Position.X)
 		end
 	end)
-
 	UserInputService.InputChanged:Connect(function(input)
-		if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
-			updateFromInput(input.Position.X)
+		if activeInput and (input == activeInput or (activeInput.UserInputType == Enum.UserInputType.MouseButton1 and input.UserInputType == Enum.UserInputType.MouseMovement)) then
+			update(input.Position.X)
 		end
 	end)
-
 	UserInputService.InputEnded:Connect(function(input)
-		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-			dragging = false
+		if activeInput and (input == activeInput or input.UserInputType == Enum.UserInputType.MouseButton1) then
+			activeInput = nil
+			if page then page.ScrollingEnabled = true end
+			tween(knob, {Size = UDim2.new(0, 14, 0, 14)}, 0.12)
 		end
 	end)
 end
 
 local function addDropdown(sectionObj, labelText, optionsList, defaultVal, orderIdx, callback)
 	local selected = defaultVal or (optionsList[1] or "")
-	local open = false
+	local options = optionsList or {}
 
-	local wrapper = Instance.new("Frame")
-	wrapper.LayoutOrder = orderIdx or 1
-	wrapper.Size = UDim2.new(1, 0, 0, 32)
-	wrapper.BackgroundColor3 = UI.Raised
-	wrapper.BorderSizePixel = 0
-	wrapper.ClipsDescendants = true
-	wrapper.ZIndex = 7
-	wrapper.Parent = sectionObj.container
-	Instance.new("UICorner", wrapper).CornerRadius = UDim.new(0, 8)
-
-	local topBtn = Instance.new("TextButton")
-	topBtn.Size = UDim2.new(1, 0, 0, 32)
-	topBtn.BackgroundTransparency = 1
-	topBtn.Text = ""
-	topBtn.ZIndex = 8
-	topBtn.Parent = wrapper
-
-	local lbl = Instance.new("TextLabel")
-	lbl.Text = labelText .. ": " .. tostring(selected)
-	lbl.TextColor3 = UI.White
-	lbl.Font = Enum.Font.GothamMedium
-	lbl.TextSize = 11
-	lbl.TextXAlignment = Enum.TextXAlignment.Left
-	lbl.BackgroundTransparency = 1
-	lbl.Size = UDim2.new(1, -34, 1, 0)
-	lbl.Position = UDim2.new(0, 10, 0, 0)
-	lbl.ZIndex = 8
-	lbl.Parent = topBtn
-
-	local arrow = Instance.new("TextLabel")
-	arrow.Text = "v"
-	arrow.TextColor3 = UI.TextSoft
-	arrow.Font = Enum.Font.GothamBold
-	arrow.TextSize = 11
-	arrow.BackgroundTransparency = 1
-	arrow.Size = UDim2.new(0, 20, 1, 0)
-	arrow.Position = UDim2.new(1, -26, 0, 0)
-	arrow.ZIndex = 8
-	arrow.Parent = topBtn
-
-	local listFrame = Instance.new("ScrollingFrame")
-	listFrame.Size = UDim2.new(1, -12, 0, 108)
-	listFrame.Position = UDim2.new(0, 6, 0, 35)
-	listFrame.BackgroundColor3 = UI.Black
-	listFrame.BorderSizePixel = 0
-	listFrame.ScrollBarThickness = 3
-	listFrame.ScrollBarImageColor3 = UI.LineBright
-	listFrame.CanvasSize = UDim2.new(0, 0, 0, 0)
-	listFrame.ZIndex = 9
-	listFrame.Parent = wrapper
-	Instance.new("UICorner", listFrame).CornerRadius = UDim.new(0, 7)
-
-	local optLayout = Instance.new("UIListLayout", listFrame)
-	optLayout.Padding = UDim.new(0, 2)
-	optLayout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
-		listFrame.CanvasSize = UDim2.new(0, 0, 0, optLayout.AbsoluteContentSize.Y + 4)
-	end)
-
-	local function setOpen(nextOpen)
-		open = nextOpen
-		arrow.Text = open and "^" or "v"
-		tween(wrapper, {Size = open and UDim2.new(1, 0, 0, 148) or UDim2.new(1, 0, 0, 32)}, 0.16)
-		task.delay(0.17, function()
-			if sectionObj.refresh then
-				sectionObj.refresh()
-			end
-		end)
+	local function make(class, props, parent)
+		local obj = Instance.new(class)
+		for k, v in pairs(props) do obj[k] = v end
+		obj.Parent = parent
+		return obj
+	end
+	local function round(obj, r)
+		make("UICorner", {CornerRadius = UDim.new(0, r)}, obj)
+	end
+	local function display()
+		return (tostring(selected) == "") and "None" or tostring(selected)
 	end
 
-	local function rebuildOptions(newOpts)
-		for _, ch in ipairs(listFrame:GetChildren()) do
-			if ch:IsA("TextButton") then
-				ch:Destroy()
+	local row = make("TextButton", {LayoutOrder = orderIdx or 1, Size = UDim2.new(1, 0, 0, 36), BackgroundColor3 = UI.Raised, Text = "", AutoButtonColor = false, BorderSizePixel = 0, ZIndex = 7}, sectionObj.container)
+	round(row, 10)
+	make("TextLabel", {Text = labelText, TextColor3 = UI.White, Font = Enum.Font.GothamMedium, TextSize = 11, TextXAlignment = Enum.TextXAlignment.Left, BackgroundTransparency = 1, Size = UDim2.new(0.45, -10, 1, 0), Position = UDim2.new(0, 10, 0, 0), ZIndex = 8}, row)
+	local pill = make("TextLabel", {Text = display() .. "  >", TextColor3 = UI.White, Font = Enum.Font.GothamMedium, TextSize = 11, TextTruncate = Enum.TextTruncate.AtEnd, BackgroundColor3 = UI.Active, BorderSizePixel = 0, Size = UDim2.new(0.55, -10, 0, 26), Position = UDim2.new(0.45, 4, 0.5, -13), ZIndex = 8}, row)
+	round(pill, 8)
+
+	local function openPicker()
+		closePicker()
+		local overlay = make("TextButton", {Text = "", AutoButtonColor = false, Active = true, Size = UDim2.new(1, 0, 1, 0), BackgroundColor3 = UI.Black, BackgroundTransparency = 1, BorderSizePixel = 0, ZIndex = 20}, mainWindow)
+		round(overlay, 18)
+		closePicker = function()
+			overlay:Destroy()
+			closePicker = function() end
+		end
+
+		local panel = make("TextButton", {Text = "", AutoButtonColor = false, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0.5, 0), Size = UDim2.new(1, -90, 1, -36), BackgroundColor3 = UI.Surface, BorderSizePixel = 0, ZIndex = 21}, overlay)
+		round(panel, 16)
+		make("UIStroke", {Color = UI.LineBright, ApplyStrokeMode = Enum.ApplyStrokeMode.Border}, panel)
+		local scale = make("UIScale", {Scale = 0.82}, panel)
+
+		make("TextLabel", {Text = labelText, TextColor3 = UI.White, Font = Enum.Font.GothamBold, TextSize = 13, TextXAlignment = Enum.TextXAlignment.Left, BackgroundTransparency = 1, Size = UDim2.new(1, -60, 0, 24), Position = UDim2.new(0, 14, 0, 8), ZIndex = 22}, panel)
+		local xBtn = make("TextButton", {Text = "x", TextColor3 = UI.White, Font = Enum.Font.GothamBold, TextSize = 12, BackgroundColor3 = UI.Raised, BorderSizePixel = 0, Size = UDim2.new(0, 24, 0, 24), Position = UDim2.new(1, -34, 0, 8), ZIndex = 22}, panel)
+		round(xBtn, 8)
+		local search = make("TextBox", {Text = "", PlaceholderText = "Search...", PlaceholderColor3 = UI.TextDim, TextColor3 = UI.White, Font = Enum.Font.GothamMedium, TextSize = 12, ClearTextOnFocus = false, BackgroundColor3 = UI.Black, BorderSizePixel = 0, Size = UDim2.new(1, -20, 0, 30), Position = UDim2.new(0, 10, 0, 40), ZIndex = 22}, panel)
+		round(search, 9)
+		local list = make("ScrollingFrame", {BackgroundTransparency = 1, BorderSizePixel = 0, Size = UDim2.new(1, -20, 1, -84), Position = UDim2.new(0, 10, 0, 76), ScrollBarThickness = 3, ScrollBarImageColor3 = UI.LineBright, CanvasSize = UDim2.new(0, 0, 0, 0), AutomaticCanvasSize = Enum.AutomaticSize.Y, ZIndex = 22}, panel)
+		make("UIListLayout", {Padding = UDim.new(0, 4), SortOrder = Enum.SortOrder.LayoutOrder}, list)
+		local empty = make("TextLabel", {Text = "No results", TextColor3 = UI.TextDim, Font = Enum.Font.Gotham, TextSize = 12, BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 30), Position = UDim2.new(0, 0, 0, 90), Visible = false, ZIndex = 23}, panel)
+
+		local function fill()
+			for _, ch in ipairs(list:GetChildren()) do
+				if ch:IsA("TextButton") then ch:Destroy() end
 			end
+			local query = search.Text:lower()
+			local count = 0
+			for i, opt in ipairs(options) do
+				if tostring(opt):lower():find(query, 1, true) then
+					count += 1
+					local isSel = tostring(opt) == tostring(selected)
+					local item = make("TextButton", {LayoutOrder = i, Text = tostring(opt), TextColor3 = isSel and UI.Black or UI.White, BackgroundColor3 = isSel and UI.White or UI.Raised, Font = Enum.Font.GothamMedium, TextSize = 12, AutoButtonColor = false, BorderSizePixel = 0, Size = UDim2.new(1, -6, 0, 30), ZIndex = 23}, list)
+					round(item, 8)
+					item.MouseButton1Click:Connect(function()
+						selected = opt
+						pill.Text = display() .. "  >"
+						closePicker()
+						callback(selected)
+					end)
+				end
+			end
+			empty.Visible = count == 0
 		end
-		for _, opt in ipairs(newOpts) do
-			local optBtn = Instance.new("TextButton")
-			optBtn.Size = UDim2.new(1, 0, 0, 24)
-			optBtn.BackgroundColor3 = (tostring(opt) == tostring(selected)) and UI.Hover or UI.Surface
-			optBtn.Text = tostring(opt)
-			optBtn.TextColor3 = (tostring(opt) == tostring(selected)) and UI.White or UI.TextSoft
-			optBtn.Font = Enum.Font.Gotham
-			optBtn.TextSize = 11
-			optBtn.BorderSizePixel = 0
-			optBtn.AutoButtonColor = false
-			optBtn.ZIndex = 10
-			optBtn.Parent = listFrame
-			Instance.new("UICorner", optBtn).CornerRadius = UDim.new(0, 6)
 
-			optBtn.MouseEnter:Connect(function()
-				tween(optBtn, {BackgroundColor3 = UI.Hover, TextColor3 = UI.White}, 0.1)
-			end)
-			optBtn.MouseLeave:Connect(function()
-				local isSel = (tostring(opt) == tostring(selected))
-				tween(optBtn, {
-					BackgroundColor3 = isSel and UI.Hover or UI.Surface,
-					TextColor3 = isSel and UI.White or UI.TextSoft,
-				}, 0.1)
-			end)
-
-			optBtn.MouseButton1Click:Connect(function()
-				selected = opt
-				lbl.Text = labelText .. ": " .. tostring(selected)
-				setOpen(false)
-				rebuildOptions(newOpts)
-				callback(selected)
-			end)
-		end
+		search:GetPropertyChangedSignal("Text"):Connect(fill)
+		xBtn.MouseButton1Click:Connect(function() closePicker() end)
+		overlay.MouseButton1Click:Connect(function() closePicker() end)
+		fill()
+		tween(overlay, {BackgroundTransparency = 0.35}, 0.18)
+		tween(scale, {Scale = 1}, 0.25, Enum.EasingStyle.Back)
 	end
 
-	rebuildOptions(optionsList or {})
-
-	topBtn.MouseButton1Click:Connect(function()
-		setOpen(not open)
-	end)
+	row.MouseButton1Click:Connect(openPicker)
 
 	return {
 		SetOptions = function(newOpts, newDefault)
+			options = newOpts
 			if newDefault ~= nil then
 				selected = newDefault
-				lbl.Text = labelText .. ": " .. tostring(selected)
+				pill.Text = display() .. "  >"
 			end
-			rebuildOptions(newOpts)
 		end,
 		GetValue = function()
 			return selected
@@ -1846,7 +1815,7 @@ local teleportPage = createTab("Teleport", 3)
 local miscPage = createTab("Misc", 4)
 
 -- 1. FISHING TAB (Sections minimized by default, arrow on left of header)
-local fishSec = createCollapsibleSection(fishingPage, "Auto Fishing", 1)
+local fishSec = createCollapsibleSection(fishingPage, "Auto Fishing", 1, true)
 addToggle(fishSec, "Auto Fish", false, 1, function(v)
 	FishingState.AutoFishing = v
 	if not v then
@@ -1865,7 +1834,7 @@ addToggle(fishSec, "Auto Reel", true, 4, function(v)
 	FishingState.AutoReel = v
 end)
 
-local castSec = createCollapsibleSection(fishingPage, "Cast Settings", 2)
+local castSec = createCollapsibleSection(fishingPage, "Cast Settings", 2, true)
 addDropdown(castSec, "Cast Mode", {"Instant", "Legit"}, FishingState.CastMode, 1, function(v)
 	FishingState.CastMode = v
 end)
@@ -1875,7 +1844,7 @@ for i, powerName in ipairs({"Meh..", "Fine.", "Good!", "Great!", "Amazing!!", "P
 	end)
 end
 
-local shakeSec = createCollapsibleSection(fishingPage, "Shake Settings", 3)
+local shakeSec = createCollapsibleSection(fishingPage, "Shake Settings", 3, true)
 addDropdown(shakeSec, "Shake Method", {"Fire Signal", "Navigation"}, FishingState.ShakeMethod, 1, function(v)
 	FishingState.ShakeMethod = v
 end)
@@ -1908,11 +1877,8 @@ end)
 
 -- 2. AUTO TAB (Sections minimized by default, arrow on left of header)
 local sellSec = createCollapsibleSection(autoPage, "Auto Sell", 1)
-addInput(sellSec, "Sell Interval (s)", "60", 1, function(txt)
-	local num = tonumber(txt)
-	if num and num > 0 then
-		AutoState.SellInterval = num
-	end
+addSlider(sellSec, "Sell Interval (s)", 1, 600, 60, 1, 1, function(v)
+	AutoState.SellInterval = v
 end)
 addToggle(sellSec, "Auto Sell", false, 2, function(v)
 	AutoState.AutoSell = v
@@ -2029,6 +1995,26 @@ end)
 -- Select Fishing tab by default
 if tabs["Fishing"] then
 	tabs["Fishing"].select()
+end
+
+do
+	local openScale = Instance.new("UIScale")
+	openScale.Scale = 0.7
+	openScale.Parent = mainWindow
+	tween(openScale, {Scale = 1}, 0.4, Enum.EasingStyle.Back)
+
+	for _, stroke in ipairs({windowStroke, circleStroke}) do
+		stroke.Color = Color3.new(1, 1, 1)
+		stroke.Thickness = 1.5
+		local gradient = Instance.new("UIGradient")
+		gradient.Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, UI.LineBright),
+			ColorSequenceKeypoint.new(0.5, UI.White),
+			ColorSequenceKeypoint.new(1, UI.LineBright),
+		})
+		gradient.Parent = stroke
+		TweenService:Create(gradient, TweenInfo.new(3, Enum.EasingStyle.Linear, Enum.EasingDirection.InOut, -1), {Rotation = 360}):Play()
+	end
 end
 
 notify("Zer0 hub loaded.")
