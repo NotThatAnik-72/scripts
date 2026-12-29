@@ -1,10 +1,3 @@
--- Zer0 Hub (Full Dark Black UI - Left Arrow Section Headers, Close Confirmation Popup, Left-Middle Circle Minimize)
--- All original gameplay/utility functions preserved without alteration:
---   Fishing: Auto Fish, Auto Cast, Auto Shake, Auto Reel, Control Bar Size & Changer, Progress Speed & Changer
---   Auto: Auto Sell (with interval), Auto Appraise (with appraiser, tier, size, mutation)
---   Teleport: Location Teleport, Player Teleport (with refresh)
---   Misc: Full Brightness, Infinite Jump, Walk Speed & Speed Changer, Noclip
-
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -27,9 +20,6 @@ local function notify(msg)
 	end)
 end
 
--- ==========================================
--- STATE & CONFIGURATION (UNTOUCHED)
--- ==========================================
 local FishingState = {
 	AutoFishing = false,
 	AutoCast = true,
@@ -225,9 +215,6 @@ if noneIdx then
 end
 table.insert(AppraiseMutations, 1, "None")
 
--- ==========================================
--- FISHING CORE FUNCTIONS (UNTOUCHED)
--- ==========================================
 local function getEquippedRod()
 	local character = localPlayer.Character
 	if not character then return nil end
@@ -332,7 +319,6 @@ pcall(function()
 	end
 end)
 
--- Auto Cast Loop
 task.spawn(function()
 	while true do
 		task.wait()
@@ -387,7 +373,6 @@ task.spawn(function()
 	end
 end)
 
--- Auto Shake Loop
 task.spawn(function()
 	while true do
 		task.wait(0.01)
@@ -433,9 +418,6 @@ task.spawn(function()
 	end
 end)
 
--- ==========================================
--- MISC CORE FUNCTIONS (UNTOUCHED)
--- ==========================================
 local brightnessConn = nil
 local function setFullBrightness(enabled)
 	MiscState.FullBrightness = enabled
@@ -539,9 +521,6 @@ localPlayer.CharacterAdded:Connect(function()
 	end
 end)
 
--- ==========================================
--- AUTO CORE FUNCTIONS (UNTOUCHED)
--- ==========================================
 local lastSellTick = 0
 task.spawn(function()
 	while true do
@@ -561,6 +540,7 @@ task.spawn(function()
 					end
 				end)
 				lastSellTick = tick()
+				notify("Auto Sell: sell request sent")
 			end
 		end
 		task.wait(1)
@@ -671,11 +651,6 @@ local function setAutoAppraise(enabled)
 	end)
 end
 
--- ==========================================
--- HUMAN-CRAFTED FULL DARK BLACK GUI
--- Fixed layout sizing & clipping so every section and item renders cleanly
--- Close confirmation popup before destroying GUI
--- ==========================================
 local guiParent = playerGui
 pcall(function()
 	local cg = game:GetService("CoreGui")
@@ -715,6 +690,8 @@ local function tween(obj, props, duration, style, dir)
 	return t
 end
 
+local rootScale = Instance.new("UIScale")
+
 local function makeDraggable(dragHandle, targetFrame, shouldBlock)
 	local dragging = false
 	local dragInput = nil
@@ -735,6 +712,16 @@ local function makeDraggable(dragHandle, targetFrame, shouldBlock)
 			connEnded = input.Changed:Connect(function()
 				if input.UserInputState == Enum.UserInputState.End then
 					dragging = false
+					local area = targetFrame.Parent
+					local low = area.AbsolutePosition
+					local high = low + area.AbsoluteSize - targetFrame.AbsoluteSize
+					local at = targetFrame.AbsolutePosition
+					local fixX = math.clamp(at.X, low.X, math.max(low.X, high.X)) - at.X
+					local fixY = math.clamp(at.Y, low.Y, math.max(low.Y, high.Y)) - at.Y
+					if moved and (fixX ~= 0 or fixY ~= 0) then
+						local pos = targetFrame.Position
+						tween(targetFrame, {Position = pos + UDim2.fromOffset(fixX / rootScale.Scale, fixY / rootScale.Scale)}, 0.2)
+					end
 					if connEnded then
 						connEnded:Disconnect()
 					end
@@ -752,16 +739,16 @@ local function makeDraggable(dragHandle, targetFrame, shouldBlock)
 	end)
 
 	UserInputService.InputChanged:Connect(function(input)
-		if dragging and input == dragInput then
+		if dragging and (input == dragInput or (dragInput.UserInputType == Enum.UserInputType.MouseButton1 and input.UserInputType == Enum.UserInputType.MouseMovement)) then
 			local delta = input.Position - dragStart
 			if delta.Magnitude > 3 then
 				moved = true
 			end
 			targetFrame.Position = UDim2.new(
 				startPos.X.Scale,
-				startPos.X.Offset + delta.X,
+				startPos.X.Offset + delta.X / rootScale.Scale,
 				startPos.Y.Scale,
-				startPos.Y.Offset + delta.Y
+				startPos.Y.Offset + delta.Y / rootScale.Scale
 			)
 		end
 	end)
@@ -776,7 +763,86 @@ screenGui.Name = "Zer0HubGui"
 screenGui.ResetOnSpawn = false
 screenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 screenGui.IgnoreGuiInset = true
-screenGui.Parent = guiParent
+if not pcall(function() screenGui.Parent = guiParent end) then
+	screenGui.Parent = playerGui
+end
+
+local root = Instance.new("Frame")
+root.Name = "Root"
+root.AnchorPoint = Vector2.new(0.5, 0.5)
+root.Position = UDim2.fromScale(0.5, 0.5)
+root.BackgroundTransparency = 1
+root.Parent = screenGui
+rootScale.Parent = root
+
+local function fitToScreen()
+	local size = screenGui.AbsoluteSize
+	if size.X < 1 or size.Y < 1 then
+		return
+	end
+	local scale = math.clamp(math.min(size.X / 620, size.Y / 430), 0.5, 1.3)
+	rootScale.Scale = scale
+	root.Size = UDim2.fromScale(1 / scale, 1 / scale)
+end
+fitToScreen()
+screenGui:GetPropertyChangedSignal("AbsoluteSize"):Connect(fitToScreen)
+
+local toastList = Instance.new("Frame")
+toastList.AnchorPoint = Vector2.new(1, 0)
+toastList.Position = UDim2.new(1, -12, 0, 64)
+toastList.Size = UDim2.new(0, 240, 1, -70)
+toastList.BackgroundTransparency = 1
+toastList.ZIndex = 100
+toastList.Parent = root
+
+local toastLayout = Instance.new("UIListLayout")
+toastLayout.Padding = UDim.new(0, 8)
+toastLayout.SortOrder = Enum.SortOrder.LayoutOrder
+toastLayout.Parent = toastList
+
+local toastCount = 0
+
+notify = function(message)
+	if not toastList.Parent then
+		return
+	end
+	toastCount += 1
+
+	local function make(class, props, parent)
+		local obj = Instance.new(class)
+		for k, v in pairs(props) do obj[k] = v end
+		obj.Parent = parent
+		return obj
+	end
+
+	local slot = make("Frame", {LayoutOrder = toastCount, Size = UDim2.new(1, 0, 0, 54), BackgroundTransparency = 1, ZIndex = 100}, toastList)
+	local card = make("Frame", {Size = UDim2.new(1, 0, 1, 0), Position = UDim2.new(1.2, 0, 0, 0), BackgroundColor3 = UI.Surface, BorderSizePixel = 0, ClipsDescendants = true, ZIndex = 101}, slot)
+	make("UICorner", {CornerRadius = UDim.new(0, 12)}, card)
+	make("UIStroke", {Color = UI.LineBright}, card)
+	local badge = make("TextLabel", {Text = "i", Font = Enum.Font.GothamBlack, TextSize = 14, TextColor3 = UI.Black, BackgroundColor3 = UI.White, BorderSizePixel = 0, Size = UDim2.new(0, 24, 0, 24), Position = UDim2.new(0, 12, 0.5, -13), ZIndex = 102}, card)
+	make("UICorner", {CornerRadius = UDim.new(1, 0)}, badge)
+	make("TextLabel", {Text = "Zer0 hub", Font = Enum.Font.GothamBold, TextSize = 11, TextColor3 = UI.White, TextXAlignment = Enum.TextXAlignment.Left, BackgroundTransparency = 1, Position = UDim2.new(0, 46, 0, 8), Size = UDim2.new(1, -54, 0, 14), ZIndex = 102}, card)
+	make("TextLabel", {Text = tostring(message), Font = Enum.Font.Gotham, TextSize = 11, TextColor3 = UI.TextSoft, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, BackgroundTransparency = 1, Position = UDim2.new(0, 46, 0, 25), Size = UDim2.new(1, -54, 0, 16), ZIndex = 102}, card)
+	local timer = make("Frame", {Size = UDim2.new(1, -24, 0, 2), Position = UDim2.new(0, 12, 1, -5), BackgroundColor3 = UI.White, BorderSizePixel = 0, ZIndex = 102}, card)
+
+	local open = {}
+	for _, child in ipairs(toastList:GetChildren()) do
+		if child:IsA("Frame") then table.insert(open, child) end
+	end
+	table.sort(open, function(x, y) return x.LayoutOrder < y.LayoutOrder end)
+	for i = 1, #open - 4 do
+		open[i]:Destroy()
+	end
+
+	tween(card, {Position = UDim2.new(0, 0, 0, 0)}, 0.35, Enum.EasingStyle.Back)
+	tween(timer, {Size = UDim2.new(0, 0, 0, 2)}, 3, Enum.EasingStyle.Linear)
+	task.delay(3, function()
+		if not slot.Parent then return end
+		tween(card, {Position = UDim2.new(1.2, 0, 0, 0)}, 0.25).Completed:Connect(function()
+			slot:Destroy()
+		end)
+	end)
+end
 
 local SIDEBAR_WIDTH = 132
 local NORMAL_SIZE = UDim2.new(0, 468, 0, 304)
@@ -792,7 +858,6 @@ local confirmOpen = false
 local preCirclePos = NORMAL_POS
 local preCircleSize = NORMAL_SIZE
 
--- Main Window (Full Dark Black, round corners, no red outer line)
 local mainWindow = Instance.new("Frame")
 mainWindow.Name = "MainWindow"
 mainWindow.Size = NORMAL_SIZE
@@ -800,7 +865,7 @@ mainWindow.Position = NORMAL_POS
 mainWindow.BackgroundColor3 = UI.Black
 mainWindow.BorderSizePixel = 0
 mainWindow.ClipsDescendants = true
-mainWindow.Parent = screenGui
+mainWindow.Parent = root
 
 local windowCorner = Instance.new("UICorner")
 windowCorner.CornerRadius = UDim.new(0, 18)
@@ -812,7 +877,6 @@ windowStroke.Thickness = 1
 windowStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
 windowStroke.Parent = mainWindow
 
--- Top Header Bar (46px)
 local topBar = Instance.new("Frame")
 topBar.Name = "TopBar"
 topBar.Size = UDim2.new(1, 0, 0, 46)
@@ -842,7 +906,7 @@ titleStack.Parent = topBar
 local titleLabel = Instance.new("TextLabel")
 titleLabel.Name = "Title"
 titleLabel.Text = "Zer0 hub"
-titleLabel.TextColor3 = UI.White
+titleLabel.TextColor3 = Color3.new(1, 1, 1)
 titleLabel.Font = Enum.Font.GothamBold
 titleLabel.TextSize = 14
 titleLabel.TextXAlignment = Enum.TextXAlignment.Left
@@ -867,7 +931,6 @@ authorLabel.Position = UDim2.new(0, 0, 0, 22)
 authorLabel.ZIndex = 12
 authorLabel.Parent = titleStack
 
--- Window Controls: Minimize (-), Maximize (+), Close (x)
 local controlsGroup = Instance.new("Frame")
 controlsGroup.Name = "WindowControls"
 controlsGroup.Size = UDim2.new(0, 84, 0, 24)
@@ -924,7 +987,6 @@ local minBtn = createWinBtn("-", false)
 local maxBtn = createWinBtn("+", false)
 local closeBtn = createWinBtn("x", true)
 
--- Body Area (Below TopBar)
 local bodyFrame = Instance.new("Frame")
 bodyFrame.Name = "Body"
 bodyFrame.Size = UDim2.new(1, 0, 1, -46)
@@ -935,7 +997,6 @@ bodyFrame.BackgroundTransparency = 1
 bodyFrame.ZIndex = 2
 bodyFrame.Parent = mainWindow
 
--- Left Tab Sidebar (132px wide on left side)
 local leftSidebar = Instance.new("Frame")
 leftSidebar.Name = "LeftSidebar"
 leftSidebar.Size = UDim2.new(0, SIDEBAR_WIDTH, 1, 0)
@@ -967,7 +1028,6 @@ tabListLayout.Padding = UDim.new(0, 6)
 tabListLayout.SortOrder = Enum.SortOrder.LayoutOrder
 tabListLayout.Parent = tabListHolder
 
--- Right Content Area (do NOT clip dropdowns/sections awkwardly; ScrollingFrame handles overflow)
 local rightContent = Instance.new("Frame")
 rightContent.Name = "RightContent"
 rightContent.Size = UDim2.new(1, -SIDEBAR_WIDTH, 1, 0)
@@ -979,7 +1039,6 @@ rightContent.ClipsDescendants = false
 rightContent.ZIndex = 3
 rightContent.Parent = bodyFrame
 
--- Close Confirmation Popup Overlay inside MainWindow
 local confirmBackdrop = Instance.new("Frame")
 confirmBackdrop.Name = "CloseConfirmBackdrop"
 confirmBackdrop.Size = UDim2.new(1, 0, 1, 0)
@@ -1104,14 +1163,13 @@ end)
 confirmCloseBtn.MouseButton1Click:Connect(function()
 	confirmOpen = false
 	local outTween = tween(mainWindow, {
-		Size = UDim2.new(0, mainWindow.AbsoluteSize.X * 0.92, 0, mainWindow.AbsoluteSize.Y * 0.92),
+		Size = UDim2.new(0, mainWindow.AbsoluteSize.X * 0.92 / rootScale.Scale, 0, mainWindow.AbsoluteSize.Y * 0.92 / rootScale.Scale),
 	}, 0.16, Enum.EasingStyle.Quint, Enum.EasingDirection.In)
 	outTween.Completed:Connect(function()
 		screenGui:Destroy()
 	end)
 end)
 
--- Smaller Minimized Circle Button ("Z" in middle white color, full black background, left-middle of screen)
 local circleBtn = Instance.new("TextButton")
 circleBtn.Name = "MinimizedCircle"
 circleBtn.Size = CIRCLE_SIZE
@@ -1125,7 +1183,7 @@ circleBtn.BorderSizePixel = 0
 circleBtn.AutoButtonColor = false
 circleBtn.Visible = false
 circleBtn.ZIndex = 40
-circleBtn.Parent = screenGui
+circleBtn.Parent = root
 
 Instance.new("UICorner", circleBtn).CornerRadius = UDim.new(1, 0)
 local circleStroke = Instance.new("UIStroke", circleBtn)
@@ -1207,6 +1265,20 @@ local function restoreFromCircle()
 end
 
 minBtn.MouseButton1Click:Connect(minimizeToCircle)
+
+local keyConn = UserInputService.InputBegan:Connect(function(input, processed)
+	if processed or input.KeyCode ~= Enum.KeyCode.RightControl then
+		return
+	end
+	if isMinimizedCircle then
+		restoreFromCircle()
+	else
+		minimizeToCircle()
+	end
+end)
+screenGui.Destroying:Connect(function()
+	keyConn:Disconnect()
+end)
 circleBtn.MouseButton1Click:Connect(function()
 	if circleWasDragged() then return end
 	restoreFromCircle()
@@ -1237,11 +1309,73 @@ closeBtn.MouseButton1Click:Connect(function()
 	setConfirmPopup(not confirmOpen)
 end)
 
--- ==========================================
--- UI BUILDERS (COLLAPSIBLE SECTIONS WITH LEFT ARROW, MINIMIZED BY DEFAULT)
--- ==========================================
 local tabs = {}
 local activeTabName = nil
+
+local function addTabIcon(tabBtn, tabLabel, tabName)
+	local holder = Instance.new("Frame")
+	holder.Name = "Icon"
+	holder.Size = UDim2.new(0, 16, 0, 16)
+	holder.Position = UDim2.new(0, 13, 0.5, -8)
+	holder.BackgroundTransparency = 1
+	holder.ZIndex = 5
+	holder.Parent = tabBtn
+
+	local solids, outlines = {}, {}
+
+	local function shape(x, y, w, h, rotation, round, hollow)
+		local f = Instance.new("Frame")
+		f.AnchorPoint = Vector2.new(0.5, 0.5)
+		f.Position = UDim2.new(0, x, 0, y)
+		f.Size = UDim2.new(0, w, 0, h)
+		f.Rotation = rotation or 0
+		f.BorderSizePixel = 0
+		f.BackgroundTransparency = hollow and 1 or 0
+		f.BackgroundColor3 = tabLabel.TextColor3
+		f.ZIndex = 5
+		f.Parent = holder
+		if round then
+			Instance.new("UICorner", f).CornerRadius = UDim.new(1, 0)
+		end
+		if hollow then
+			local stroke = Instance.new("UIStroke", f)
+			stroke.Thickness = 1.5
+			stroke.Color = tabLabel.TextColor3
+			table.insert(outlines, stroke)
+		else
+			table.insert(solids, f)
+		end
+	end
+
+	if tabName == "Fishing" then
+		shape(6.5, 8, 11, 8, 0, true, true)
+		shape(14, 8, 5, 5, 45)
+		shape(4, 7, 2, 2, 0, true)
+	elseif tabName == "Auto" then
+		shape(8, 8, 11, 11, 0, true, true)
+		shape(13.5, 6, 5, 5, 45)
+		shape(8, 8, 3, 3, 0, true)
+	elseif tabName == "Teleport" then
+		shape(8, 6, 9, 9, 0, true, true)
+		shape(8, 6, 3, 3, 0, true)
+		shape(8, 14, 4, 4, 45)
+	else
+		for i, knobX in ipairs({11, 5, 9}) do
+			local y = 3 + (i - 1) * 5
+			shape(8, y, 14, 2, 0, true)
+			shape(knobX, y, 4, 4, 0, true)
+		end
+	end
+
+	tabLabel:GetPropertyChangedSignal("TextColor3"):Connect(function()
+		for _, f in ipairs(solids) do
+			f.BackgroundColor3 = tabLabel.TextColor3
+		end
+		for _, stroke in ipairs(outlines) do
+			stroke.Color = tabLabel.TextColor3
+		end
+	end)
+end
 
 local function createTab(tabName, orderIndex)
 	local tabBtn = Instance.new("TextButton")
@@ -1275,10 +1409,11 @@ local function createTab(tabName, orderIndex)
 	tabLabel.TextSize = 12
 	tabLabel.TextXAlignment = Enum.TextXAlignment.Left
 	tabLabel.BackgroundTransparency = 1
-	tabLabel.Size = UDim2.new(1, -18, 1, 0)
-	tabLabel.Position = UDim2.new(0, 14, 0, 0)
+	tabLabel.Size = UDim2.new(1, -40, 1, 0)
+	tabLabel.Position = UDim2.new(0, 36, 0, 0)
 	tabLabel.ZIndex = 5
 	tabLabel.Parent = tabBtn
+	addTabIcon(tabBtn, tabLabel, tabName)
 
 	local page = Instance.new("ScrollingFrame")
 	page.Name = tabName .. "Page"
@@ -1360,7 +1495,6 @@ local function createTab(tabName, orderIndex)
 	return page
 end
 
--- Sections start MINIMIZED by default with an arrow on the LEFT side of the header
 local function createCollapsibleSection(parentPage, sectionTitle, orderIndex, startOpen)
 	local expanded = startOpen == true
 
@@ -1540,6 +1674,7 @@ local function addToggle(sectionObj, labelText, defaultVal, orderIdx, callback)
 			BackgroundColor3 = state and UI.OnText or UI.TextSoft,
 		}, 0.15)
 		if fireCb then
+			notify(labelText .. (state and " enabled" or " disabled"))
 			callback(state)
 		end
 	end
@@ -1666,6 +1801,7 @@ local function addSlider(sectionObj, labelText, minVal, maxVal, defaultVal, incr
 	UserInputService.InputEnded:Connect(function(input)
 		if activeInput and (input == activeInput or input.UserInputType == Enum.UserInputType.MouseButton1) then
 			activeInput = nil
+			notify(labelText .. " set to " .. tostring(val))
 			if page then page.ScrollingEnabled = true end
 			tween(knob, {Size = UDim2.new(0, 14, 0, 14)}, 0.12)
 		end
@@ -1762,6 +1898,7 @@ local function addDropdown(sectionObj, labelText, optionsList, defaultVal, order
 							pill.Text = display() .. "  >"
 							closePicker()
 						end
+						notify(labelText .. ": " .. display())
 						callback(selected)
 					end)
 				end
@@ -1844,18 +1981,17 @@ local function addInput(sectionObj, labelText, placeholderText, orderIdx, callba
 	return box
 end
 
--- ==========================================
--- LEFT TABS ORDER: Fishing -> Auto -> Teleport -> Misc
--- ==========================================
 local fishingPage = createTab("Fishing", 1)
 local autoPage = createTab("Auto", 2)
 local teleportPage = createTab("Teleport", 3)
 local miscPage = createTab("Misc", 4)
 
--- 1. FISHING TAB (Sections minimized by default, arrow on left of header)
 local fishSec = createCollapsibleSection(fishingPage, "Auto Fishing", 1, true)
 addToggle(fishSec, "Auto Fish", false, 1, function(v)
 	FishingState.AutoFishing = v
+	if v and not getEquippedRod() then
+		notify("Equip a rod to start fishing")
+	end
 	if not v then
 		pcall(function()
 			VirtualInputManager:SendMouseButtonEvent(0, 0, 0, false, game, 0)
@@ -1872,46 +2008,41 @@ addToggle(fishSec, "Auto Reel", true, 4, function(v)
 	FishingState.AutoReel = v
 end)
 
-local castSec = createCollapsibleSection(fishingPage, "Cast Settings", 2, true)
-addDropdown(castSec, "Cast Mode", {"Instant", "Legit"}, FishingState.CastMode, 1, function(v)
+local settingsSec = createCollapsibleSection(fishingPage, "Settings", 2, true)
+addDropdown(settingsSec, "Cast Mode", {"Instant", "Legit"}, FishingState.CastMode, 1, function(v)
 	FishingState.CastMode = v
 end)
-addDropdown(castSec, "Cast Power", {"Meh..", "Fine.", "Good!", "Great!", "Amazing!!", "Perfect!"}, table.clone(FishingState.CastPower), 2, function(v)
+addDropdown(settingsSec, "Cast Power", {"Meh..", "Fine.", "Good!", "Great!", "Amazing!!", "Perfect!"}, table.clone(FishingState.CastPower), 2, function(v)
 	FishingState.CastPower = table.clone(v)
 end)
 
-local shakeSec = createCollapsibleSection(fishingPage, "Shake Settings", 3, true)
-addDropdown(shakeSec, "Shake Method", {"Fire Signal", "Navigation"}, FishingState.ShakeMethod, 1, function(v)
+addDropdown(settingsSec, "Shake Method", {"Fire Signal", "Navigation"}, FishingState.ShakeMethod, 3, function(v)
 	FishingState.ShakeMethod = v
 end)
-addDropdown(shakeSec, "Shake Speed", {"Fast", "Slow"}, FishingState.ShakeSpeed, 2, function(v)
+addDropdown(settingsSec, "Shake Speed", {"Fast", "Slow"}, FishingState.ShakeSpeed, 4, function(v)
 	FishingState.ShakeSpeed = v
 end)
 
-local reelSec = createCollapsibleSection(fishingPage, "Reel Settings", 4)
-addDropdown(reelSec, "Reel Mode", {"Instant", "Legit"}, FishingState.ReelMode, 1, function(v)
+addDropdown(settingsSec, "Reel Mode", {"Instant", "Legit"}, FishingState.ReelMode, 5, function(v)
 	FishingState.ReelMode = v
 end)
-addDropdown(reelSec, "Reel Type", {"Fill Bar", "Follow Bar", "Anti Perfect Catch"}, FishingState.ReelType, 2, function(v)
+addDropdown(settingsSec, "Reel Type", {"Fill Bar", "Follow Bar", "Anti Perfect Catch"}, FishingState.ReelType, 6, function(v)
 	FishingState.ReelType = v
 end)
 
-local barSec = createCollapsibleSection(fishingPage, "Control Bar", 5)
-addSlider(barSec, "Control Bar Size", 0.05, 1, 0.5, 0.05, 1, function(v)
+addSlider(settingsSec, "Control Bar Size", 0.05, 1, 0.5, 0.05, 7, function(v)
 	FishingState.ControlBarSize = v
 end)
-addToggle(barSec, "Control Bar Changer", false, 2, function(v)
+addToggle(settingsSec, "Control Bar Changer", false, 8, function(v)
 	FishingState.ControlBarChangerEnabled = v
 end)
-local progressSec = createCollapsibleSection(fishingPage, "Progress Speed", 6)
-addSlider(progressSec, "Progress Speed", 100, 2000, 100, 10, 1, function(v)
+addSlider(settingsSec, "Progress Speed", 100, 2000, 100, 10, 9, function(v)
 	FishingState.ProgressSpeedValue = (v / 100) + 1
 end)
-addToggle(progressSec, "Progress Speed Changer", false, 2, function(v)
+addToggle(settingsSec, "Progress Speed Changer", false, 10, function(v)
 	FishingState.ProgressSpeedEnabled = v
 end)
 
--- 2. AUTO TAB (Sections minimized by default, arrow on left of header)
 local sellSec = createCollapsibleSection(autoPage, "Auto Sell", 2)
 addSlider(sellSec, "Sell Interval (s)", 1, 600, 60, 1, 1, function(v)
 	AutoState.SellInterval = v
@@ -1940,7 +2071,6 @@ setAppraiseToggleUI = addToggle(appraiseSec, "Auto Appraise", false, 5, function
 	setAutoAppraise(v)
 end)
 
--- 3. TELEPORT TAB (Sections minimized by default, arrow on left of header)
 local locSec = createCollapsibleSection(teleportPage, "Teleport to Location", 1, true)
 local selectedLoc = LocationNames[1] or ""
 addDropdown(locSec, "Select Place", LocationNames, selectedLoc, 1, function(v)
@@ -1952,7 +2082,7 @@ addButton(locSec, "Teleport to Selected Place", 2, function()
 	if hrp and selectedLoc ~= "" and Locations[selectedLoc] then
 		hrp.Anchored = true
 		hrp.CFrame = Locations[selectedLoc]
-		notify("Teleported to " .. selectedLoc)
+		notify("Teleported to \"" .. selectedLoc .. "\"")
 		task.delay(1, function()
 			if hrp and hrp.Parent then
 				hrp.Anchored = false
@@ -1995,7 +2125,7 @@ addButton(plrSec, "Teleport to Player", 3, function()
 	if targetHrp and myHrp then
 		myHrp.Anchored = true
 		myHrp.CFrame = targetHrp.CFrame * CFrame.new(0, 0, 3)
-		notify("Teleported to " .. selectedPlayerName)
+		notify("Teleported to \"" .. selectedPlayerName .. "\"")
 		task.delay(1, function()
 			if myHrp and myHrp.Parent then
 				myHrp.Anchored = false
@@ -2006,7 +2136,6 @@ addButton(plrSec, "Teleport to Player", 3, function()
 	end
 end)
 
--- 4. MISC TAB (Sections minimized by default, arrow on left of header)
 local miscList = {container = miscPage}
 addToggle(miscList, "Full Brightness", false, 1, function(v)
 	setFullBrightness(v)
@@ -2035,6 +2164,7 @@ do
 			local virtualUser = game:GetService("VirtualUser")
 			virtualUser:CaptureController()
 			virtualUser:ClickButton2(Vector2.new())
+			notify("Anti AFK kept you active")
 		end)
 	end)
 	screenGui.Destroying:Connect(function()
@@ -2045,7 +2175,6 @@ do
 	end)
 end
 
--- Select Fishing tab by default
 if tabs["Fishing"] then
 	tabs["Fishing"].select()
 end
@@ -2071,7 +2200,7 @@ do
 end
 
 do
-	-- drifting star particles behind the menu
+
 	local field = Instance.new("Frame")
 	field.Size = UDim2.new(1, 0, 1, 0)
 	field.BackgroundTransparency = 1
@@ -2095,18 +2224,6 @@ do
 		}):Play()
 	end
 
-	-- shimmering title
-	local shine = Instance.new("UIGradient")
-	shine.Color = ColorSequence.new({
-		ColorSequenceKeypoint.new(0, UI.TextDim),
-		ColorSequenceKeypoint.new(0.5, Color3.new(1, 1, 1)),
-		ColorSequenceKeypoint.new(1, UI.TextDim),
-	})
-	shine.Offset = Vector2.new(-1, 0)
-	shine.Parent = titleLabel
-	TweenService:Create(shine, TweenInfo.new(2.2, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, false, 0.6), {Offset = Vector2.new(1, 0)}):Play()
-
-	-- live FPS and session time under the tabs
 	local stats = Instance.new("TextLabel")
 	stats.Size = UDim2.new(1, -16, 0, 30)
 	stats.Position = UDim2.new(0, 8, 1, -38)
@@ -2132,7 +2249,6 @@ do
 		statsConn:Disconnect()
 	end)
 
-	-- every solid button squishes when pressed
 	local function addPress(btn)
 		if not btn:IsA("TextButton") or btn.BackgroundTransparency >= 1 or btn.Size.Y.Scale > 0 then
 			return
@@ -2156,4 +2272,4 @@ do
 	mainWindow.DescendantAdded:Connect(addPress)
 end
 
-notify("Zer0 hub loaded.")
+notify(UserInputService.KeyboardEnabled and "Loaded. Right Ctrl hides the menu." or "Loaded successfully.")
