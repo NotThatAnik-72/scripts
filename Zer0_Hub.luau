@@ -1029,7 +1029,7 @@ local cancelCloseBtn = Instance.new("TextButton")
 cancelCloseBtn.Name = "CancelBtn"
 cancelCloseBtn.Text = "Cancel"
 cancelCloseBtn.TextColor3 = UI.White
-cancelCloseBtn.Font = Enum.Font.GothamSemiBold
+cancelCloseBtn.Font = Enum.Font.GothamMedium
 cancelCloseBtn.TextSize = 11
 cancelCloseBtn.BackgroundColor3 = UI.Raised
 cancelCloseBtn.Size = UDim2.new(0, 104, 0, 30)
@@ -1047,7 +1047,7 @@ local confirmCloseBtn = Instance.new("TextButton")
 confirmCloseBtn.Name = "ConfirmCloseBtn"
 confirmCloseBtn.Text = "Close"
 confirmCloseBtn.TextColor3 = UI.White
-confirmCloseBtn.Font = Enum.Font.GothamSemiBold
+confirmCloseBtn.Font = Enum.Font.GothamMedium
 confirmCloseBtn.TextSize = 11
 confirmCloseBtn.BackgroundColor3 = UI.DangerHover
 confirmCloseBtn.Size = UDim2.new(0, 104, 0, 30)
@@ -1310,7 +1310,7 @@ local function createTab(tabName, orderIndex)
 		end
 	end)
 
-	tabBtn.MouseButton1Click:Connect(function()
+	local function selectTab()
 		if activeTabName == tabName then return end
 		activeTabName = tabName
 
@@ -1328,7 +1328,10 @@ local function createTab(tabName, orderIndex)
 				tween(info.indicator, {BackgroundTransparency = 1}, 0.15)
 			end
 		end
-	end)
+	end
+
+	tabs[tabName].select = selectTab
+	tabBtn.MouseButton1Click:Connect(selectTab)
 
 	return page
 end
@@ -1378,7 +1381,7 @@ local function createCollapsibleSection(parentPage, sectionTitle, orderIndex)
 	local titleLbl = Instance.new("TextLabel")
 	titleLbl.Text = sectionTitle
 	titleLbl.TextColor3 = UI.TextSoft
-	titleLbl.Font = Enum.Font.GothamSemiBold
+	titleLbl.Font = Enum.Font.GothamMedium
 	titleLbl.TextSize = 12
 	titleLbl.TextXAlignment = Enum.TextXAlignment.Left
 	titleLbl.BackgroundTransparency = 1
@@ -1843,7 +1846,7 @@ local teleportPage = createTab("Teleport", 3)
 local miscPage = createTab("Misc", 4)
 
 -- 1. FISHING TAB (Sections minimized by default, arrow on left of header)
-local fishSec = createCollapsibleSection(fishingPage, "Fishing Controls", 1)
+local fishSec = createCollapsibleSection(fishingPage, "Auto Fishing", 1)
 addToggle(fishSec, "Auto Fish", false, 1, function(v)
 	FishingState.AutoFishing = v
 	if not v then
@@ -1862,17 +1865,44 @@ addToggle(fishSec, "Auto Reel", true, 4, function(v)
 	FishingState.AutoReel = v
 end)
 
-local spooferSec = createCollapsibleSection(fishingPage, "Control Bar & Progress Speed", 2)
-addSlider(spooferSec, "Control Bar Size", 0.05, 1, 0.5, 0.05, 1, function(v)
+local castSec = createCollapsibleSection(fishingPage, "Cast Settings", 2)
+addDropdown(castSec, "Cast Mode", {"Instant", "Legit"}, FishingState.CastMode, 1, function(v)
+	FishingState.CastMode = v
+end)
+for i, powerName in ipairs({"Meh..", "Fine.", "Good!", "Great!", "Amazing!!", "Perfect!"}) do
+	addToggle(castSec, "Power: " .. powerName, FishingState.CastPower[powerName] == true, i + 1, function(v)
+		FishingState.CastPower[powerName] = v or nil
+	end)
+end
+
+local shakeSec = createCollapsibleSection(fishingPage, "Shake Settings", 3)
+addDropdown(shakeSec, "Shake Method", {"Fire Signal", "Navigation"}, FishingState.ShakeMethod, 1, function(v)
+	FishingState.ShakeMethod = v
+end)
+addDropdown(shakeSec, "Shake Speed", {"Fast", "Slow"}, FishingState.ShakeSpeed, 2, function(v)
+	FishingState.ShakeSpeed = v
+end)
+
+local reelSec = createCollapsibleSection(fishingPage, "Reel Settings", 4)
+addDropdown(reelSec, "Reel Mode", {"Instant", "Legit"}, FishingState.ReelMode, 1, function(v)
+	FishingState.ReelMode = v
+end)
+addDropdown(reelSec, "Reel Type", {"Fill Bar", "Follow Bar", "Anti Perfect Catch"}, FishingState.ReelType, 2, function(v)
+	FishingState.ReelType = v
+end)
+
+local barSec = createCollapsibleSection(fishingPage, "Control Bar", 5)
+addSlider(barSec, "Control Bar Size", 0.05, 1, 0.5, 0.05, 1, function(v)
 	FishingState.ControlBarSize = v
 end)
-addToggle(spooferSec, "Control Bar Changer", false, 2, function(v)
+addToggle(barSec, "Control Bar Changer", false, 2, function(v)
 	FishingState.ControlBarChangerEnabled = v
 end)
-addSlider(spooferSec, "Progress Speed", 100, 2000, 100, 10, 3, function(v)
+local progressSec = createCollapsibleSection(fishingPage, "Progress Speed", 6)
+addSlider(progressSec, "Progress Speed", 100, 2000, 100, 10, 1, function(v)
 	FishingState.ProgressSpeedValue = (v / 100) + 1
 end)
-addToggle(spooferSec, "Progress Speed Changer", false, 4, function(v)
+addToggle(progressSec, "Progress Speed Changer", false, 2, function(v)
 	FishingState.ProgressSpeedEnabled = v
 end)
 
@@ -1975,29 +2005,30 @@ addButton(plrSec, "Teleport to Player", 3, function()
 end)
 
 -- 4. MISC TAB (Sections minimized by default, arrow on left of header)
-local miscSec = createCollapsibleSection(miscPage, "Player & World Misc", 1)
-addToggle(miscSec, "Full Brightness", false, 1, function(v)
+local visualSec = createCollapsibleSection(miscPage, "Visuals", 1)
+addToggle(visualSec, "Full Brightness", false, 1, function(v)
 	setFullBrightness(v)
 end)
-addToggle(miscSec, "Infinite Jump", false, 2, function(v)
+local moveSec = createCollapsibleSection(miscPage, "Movement", 2)
+addToggle(moveSec, "Infinite Jump", false, 1, function(v)
 	MiscState.InfiniteJump = v
 end)
-addSlider(miscSec, "Walk Speed", 16, 200, 16, 1, 3, function(v)
+addSlider(moveSec, "Walk Speed", 16, 200, 16, 1, 2, function(v)
 	MiscState.WalkSpeed = v
 	if MiscState.SpeedEnabled then
 		applyWalkSpeed()
 	end
 end)
-addToggle(miscSec, "Speed Changer", false, 4, function(v)
+addToggle(moveSec, "Speed Changer", false, 3, function(v)
 	setSpeedEnabled(v)
 end)
-addToggle(miscSec, "Noclip", false, 5, function(v)
+addToggle(moveSec, "Noclip", false, 4, function(v)
 	setNoclip(v)
 end)
 
 -- Select Fishing tab by default
 if tabs["Fishing"] then
-	tabs["Fishing"].button.MouseButton1Click:Fire()
+	tabs["Fishing"].select()
 end
 
 notify("Zer0 hub loaded.")
