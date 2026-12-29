@@ -1150,6 +1150,10 @@ local function minimizeToCircle()
 	end
 	closePicker()
 	isMinimizedCircle = true
+	windowStroke.Enabled = false
+	topBar.Visible = false
+	bodyFrame.Visible = false
+	confirmBackdrop.Visible = false
 	preCirclePos = mainWindow.Position
 	preCircleSize = isMaximized and NORMAL_SIZE or mainWindow.Size
 
@@ -1190,10 +1194,16 @@ local function restoreFromCircle()
 	mainWindow.Visible = true
 
 	tween(windowCorner, {CornerRadius = UDim.new(0, 18)}, 0.22)
-	tween(mainWindow, {
+	local growTween = tween(mainWindow, {
 		Size = openSize,
 		Position = openPos,
 	}, 0.24, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+	growTween.Completed:Connect(function()
+		if isMinimizedCircle then return end
+		windowStroke.Enabled = true
+		topBar.Visible = true
+		bodyFrame.Visible = true
+	end)
 end
 
 minBtn.MouseButton1Click:Connect(minimizeToCircle)
@@ -1664,6 +1674,7 @@ end
 
 local function addDropdown(sectionObj, labelText, optionsList, defaultVal, orderIdx, callback)
 	local selected = defaultVal or (optionsList[1] or "")
+	local multi = type(selected) == "table"
 	local options = optionsList or {}
 
 	local function make(class, props, parent)
@@ -1675,7 +1686,20 @@ local function addDropdown(sectionObj, labelText, optionsList, defaultVal, order
 	local function round(obj, r)
 		make("UICorner", {CornerRadius = UDim.new(0, r)}, obj)
 	end
+	local function isChosen(opt)
+		if multi then
+			return selected[opt] == true
+		end
+		return tostring(opt) == tostring(selected)
+	end
 	local function display()
+		if multi then
+			local names = {}
+			for _, opt in ipairs(options) do
+				if selected[opt] then table.insert(names, opt) end
+			end
+			return (#names == 0) and "None" or table.concat(names, ", ")
+		end
 		return (tostring(selected) == "") and "None" or tostring(selected)
 	end
 
@@ -1700,7 +1724,7 @@ local function addDropdown(sectionObj, labelText, optionsList, defaultVal, order
 		local scale = make("UIScale", {Scale = 0.82}, panel)
 
 		make("TextLabel", {Text = labelText, TextColor3 = UI.White, Font = Enum.Font.GothamBold, TextSize = 13, TextXAlignment = Enum.TextXAlignment.Left, BackgroundTransparency = 1, Size = UDim2.new(1, -60, 0, 24), Position = UDim2.new(0, 14, 0, 8), ZIndex = 22}, panel)
-		local xBtn = make("TextButton", {Text = "x", TextColor3 = UI.White, Font = Enum.Font.GothamBold, TextSize = 12, BackgroundColor3 = UI.Raised, BorderSizePixel = 0, Size = UDim2.new(0, 24, 0, 24), Position = UDim2.new(1, -34, 0, 8), ZIndex = 22}, panel)
+		local xBtn = make("TextButton", {Text = "X", TextColor3 = UI.Black, Font = Enum.Font.GothamBlack, TextSize = 14, AutoButtonColor = false, BackgroundColor3 = UI.White, BorderSizePixel = 0, Size = UDim2.new(0, 28, 0, 28), Position = UDim2.new(1, -38, 0, 7), ZIndex = 30}, panel)
 		round(xBtn, 8)
 		local search = make("TextBox", {Text = "", PlaceholderText = "Search...", PlaceholderColor3 = UI.TextDim, TextColor3 = UI.White, Font = Enum.Font.GothamMedium, TextSize = 12, ClearTextOnFocus = false, BackgroundColor3 = UI.Black, BorderSizePixel = 0, Size = UDim2.new(1, -20, 0, 30), Position = UDim2.new(0, 10, 0, 40), ZIndex = 22}, panel)
 		round(search, 9)
@@ -1708,7 +1732,8 @@ local function addDropdown(sectionObj, labelText, optionsList, defaultVal, order
 		make("UIListLayout", {Padding = UDim.new(0, 4), SortOrder = Enum.SortOrder.LayoutOrder}, list)
 		local empty = make("TextLabel", {Text = "No results", TextColor3 = UI.TextDim, Font = Enum.Font.Gotham, TextSize = 12, BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 30), Position = UDim2.new(0, 0, 0, 90), Visible = false, ZIndex = 23}, panel)
 
-		local function fill()
+		local fill
+		function fill()
 			for _, ch in ipairs(list:GetChildren()) do
 				if ch:IsA("TextButton") then ch:Destroy() end
 			end
@@ -1717,13 +1742,26 @@ local function addDropdown(sectionObj, labelText, optionsList, defaultVal, order
 			for i, opt in ipairs(options) do
 				if tostring(opt):lower():find(query, 1, true) then
 					count += 1
-					local isSel = tostring(opt) == tostring(selected)
+					local isSel = isChosen(opt)
 					local item = make("TextButton", {LayoutOrder = i, Text = tostring(opt), TextColor3 = isSel and UI.Black or UI.White, BackgroundColor3 = isSel and UI.White or UI.Raised, Font = Enum.Font.GothamMedium, TextSize = 12, AutoButtonColor = false, BorderSizePixel = 0, Size = UDim2.new(1, -6, 0, 30), ZIndex = 23}, list)
 					round(item, 8)
+					item.BackgroundTransparency = 1
+					item.TextTransparency = 1
+					task.delay(math.min(count, 10) * 0.025, function()
+						if item.Parent then
+							tween(item, {BackgroundTransparency = 0, TextTransparency = 0}, 0.2)
+						end
+					end)
 					item.MouseButton1Click:Connect(function()
-						selected = opt
-						pill.Text = display() .. "  >"
-						closePicker()
+						if multi then
+							selected[opt] = (not selected[opt]) or nil
+							pill.Text = display() .. "  >"
+							fill()
+						else
+							selected = opt
+							pill.Text = display() .. "  >"
+							closePicker()
+						end
 						callback(selected)
 					end)
 				end
@@ -1838,11 +1876,9 @@ local castSec = createCollapsibleSection(fishingPage, "Cast Settings", 2, true)
 addDropdown(castSec, "Cast Mode", {"Instant", "Legit"}, FishingState.CastMode, 1, function(v)
 	FishingState.CastMode = v
 end)
-for i, powerName in ipairs({"Meh..", "Fine.", "Good!", "Great!", "Amazing!!", "Perfect!"}) do
-	addToggle(castSec, "Power: " .. powerName, FishingState.CastPower[powerName] == true, i + 1, function(v)
-		FishingState.CastPower[powerName] = v or nil
-	end)
-end
+addDropdown(castSec, "Cast Power", {"Meh..", "Fine.", "Good!", "Great!", "Amazing!!", "Perfect!"}, table.clone(FishingState.CastPower), 2, function(v)
+	FishingState.CastPower = table.clone(v)
+end)
 
 local shakeSec = createCollapsibleSection(fishingPage, "Shake Settings", 3, true)
 addDropdown(shakeSec, "Shake Method", {"Fire Signal", "Navigation"}, FishingState.ShakeMethod, 1, function(v)
@@ -1876,7 +1912,7 @@ addToggle(progressSec, "Progress Speed Changer", false, 2, function(v)
 end)
 
 -- 2. AUTO TAB (Sections minimized by default, arrow on left of header)
-local sellSec = createCollapsibleSection(autoPage, "Auto Sell", 1)
+local sellSec = createCollapsibleSection(autoPage, "Auto Sell", 2)
 addSlider(sellSec, "Sell Interval (s)", 1, 600, 60, 1, 1, function(v)
 	AutoState.SellInterval = v
 end)
@@ -1884,7 +1920,7 @@ addToggle(sellSec, "Auto Sell", false, 2, function(v)
 	AutoState.AutoSell = v
 end)
 
-local appraiseSec = createCollapsibleSection(autoPage, "Auto Appraise", 2)
+local appraiseSec = createCollapsibleSection(autoPage, "Auto Appraise", 1, true)
 addDropdown(appraiseSec, "Appraiser Spot", {"Appraiser", "Drowned Appraiser"}, "Appraiser", 1, function(v)
 	AutoState.SelectedAppraiser = v
 end)
@@ -1905,7 +1941,7 @@ setAppraiseToggleUI = addToggle(appraiseSec, "Auto Appraise", false, 5, function
 end)
 
 -- 3. TELEPORT TAB (Sections minimized by default, arrow on left of header)
-local locSec = createCollapsibleSection(teleportPage, "Teleport to Location", 1)
+local locSec = createCollapsibleSection(teleportPage, "Teleport to Location", 1, true)
 local selectedLoc = LocationNames[1] or ""
 addDropdown(locSec, "Select Place", LocationNames, selectedLoc, 1, function(v)
 	selectedLoc = v
@@ -1971,26 +2007,43 @@ addButton(plrSec, "Teleport to Player", 3, function()
 end)
 
 -- 4. MISC TAB (Sections minimized by default, arrow on left of header)
-local visualSec = createCollapsibleSection(miscPage, "Visuals", 1)
-addToggle(visualSec, "Full Brightness", false, 1, function(v)
+local miscList = {container = miscPage}
+addToggle(miscList, "Full Brightness", false, 1, function(v)
 	setFullBrightness(v)
 end)
-local moveSec = createCollapsibleSection(miscPage, "Movement", 2)
-addToggle(moveSec, "Infinite Jump", false, 1, function(v)
+addToggle(miscList, "Infinite Jump", false, 2, function(v)
 	MiscState.InfiniteJump = v
 end)
-addSlider(moveSec, "Walk Speed", 16, 200, 16, 1, 2, function(v)
+addSlider(miscList, "Walk Speed", 16, 200, 16, 1, 3, function(v)
 	MiscState.WalkSpeed = v
 	if MiscState.SpeedEnabled then
 		applyWalkSpeed()
 	end
 end)
-addToggle(moveSec, "Speed Changer", false, 3, function(v)
+addToggle(miscList, "Speed Changer", false, 4, function(v)
 	setSpeedEnabled(v)
 end)
-addToggle(moveSec, "Noclip", false, 4, function(v)
+addToggle(miscList, "Noclip", false, 5, function(v)
 	setNoclip(v)
 end)
+
+do
+	local antiAfk = false
+	local idleConn = localPlayer.Idled:Connect(function()
+		if not antiAfk then return end
+		pcall(function()
+			local virtualUser = game:GetService("VirtualUser")
+			virtualUser:CaptureController()
+			virtualUser:ClickButton2(Vector2.new())
+		end)
+	end)
+	screenGui.Destroying:Connect(function()
+		idleConn:Disconnect()
+	end)
+	addToggle(miscList, "Anti AFK", false, 6, function(v)
+		antiAfk = v
+	end)
+end
 
 -- Select Fishing tab by default
 if tabs["Fishing"] then
@@ -2015,6 +2068,92 @@ do
 		gradient.Parent = stroke
 		TweenService:Create(gradient, TweenInfo.new(3, Enum.EasingStyle.Linear, Enum.EasingDirection.InOut, -1), {Rotation = 360}):Play()
 	end
+end
+
+do
+	-- drifting star particles behind the menu
+	local field = Instance.new("Frame")
+	field.Size = UDim2.new(1, 0, 1, 0)
+	field.BackgroundTransparency = 1
+	field.ClipsDescendants = true
+	field.ZIndex = 1
+	field.Parent = bodyFrame
+	local random = Random.new()
+	for _ = 1, 24 do
+		local dot = Instance.new("Frame")
+		local size = random:NextInteger(2, 3)
+		local x = random:NextNumber()
+		dot.Size = UDim2.new(0, size, 0, size)
+		dot.Position = UDim2.new(x, 0, 1.05, 0)
+		dot.BackgroundColor3 = UI.White
+		dot.BackgroundTransparency = random:NextNumber(0.6, 0.85)
+		dot.BorderSizePixel = 0
+		dot.Parent = field
+		Instance.new("UICorner", dot).CornerRadius = UDim.new(1, 0)
+		TweenService:Create(dot, TweenInfo.new(random:NextNumber(6, 12), Enum.EasingStyle.Linear, Enum.EasingDirection.Out, -1, false, random:NextNumber(0, 6)), {
+			Position = UDim2.new(x + random:NextNumber(-0.1, 0.1), 0, -0.05, 0),
+		}):Play()
+	end
+
+	-- shimmering title
+	local shine = Instance.new("UIGradient")
+	shine.Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, UI.TextDim),
+		ColorSequenceKeypoint.new(0.5, Color3.new(1, 1, 1)),
+		ColorSequenceKeypoint.new(1, UI.TextDim),
+	})
+	shine.Offset = Vector2.new(-1, 0)
+	shine.Parent = titleLabel
+	TweenService:Create(shine, TweenInfo.new(2.2, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, false, 0.6), {Offset = Vector2.new(1, 0)}):Play()
+
+	-- live FPS and session time under the tabs
+	local stats = Instance.new("TextLabel")
+	stats.Size = UDim2.new(1, -16, 0, 30)
+	stats.Position = UDim2.new(0, 8, 1, -38)
+	stats.BackgroundColor3 = UI.Raised
+	stats.TextColor3 = UI.TextSoft
+	stats.Font = Enum.Font.GothamMedium
+	stats.TextSize = 10
+	stats.Text = "FPS --  |  00:00"
+	stats.ZIndex = 6
+	stats.Parent = leftSidebar
+	Instance.new("UICorner", stats).CornerRadius = UDim.new(0, 9)
+	local frames, elapsed, total = 0, 0, 0
+	local statsConn = RunService.RenderStepped:Connect(function(dt)
+		frames += 1
+		elapsed += dt
+		total += dt
+		if elapsed >= 0.5 then
+			stats.Text = string.format("FPS %d  |  %02d:%02d", math.floor(frames / elapsed + 0.5), math.floor(total / 60), math.floor(total % 60))
+			frames, elapsed = 0, 0
+		end
+	end)
+	screenGui.Destroying:Connect(function()
+		statsConn:Disconnect()
+	end)
+
+	-- every solid button squishes when pressed
+	local function addPress(btn)
+		if not btn:IsA("TextButton") or btn.BackgroundTransparency >= 1 or btn.Size.Y.Scale > 0 then
+			return
+		end
+		local scale = Instance.new("UIScale")
+		scale.Parent = btn
+		btn.InputBegan:Connect(function(input)
+			if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+				tween(scale, {Scale = 0.93}, 0.08)
+			end
+		end)
+		btn.InputEnded:Connect(function(input)
+			if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+				tween(scale, {Scale = 1}, 0.25, Enum.EasingStyle.Back)
+			end
+		end)
+	end
+	for _, obj in ipairs(mainWindow:GetDescendants()) do
+		addPress(obj)
+	end
+	mainWindow.DescendantAdded:Connect(addPress)
 end
 
 notify("Zer0 hub loaded.")
