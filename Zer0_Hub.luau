@@ -1,4 +1,4 @@
--- Zer0 Hub (Full Dark Black UI - Left Arrow Section Headers, Compact Tab Window, Left-Middle Circle Minimize)
+-- Zer0 Hub (Full Dark Black UI - Left Arrow Section Headers, Close Confirmation Popup, Left-Middle Circle Minimize)
 -- All original gameplay/utility functions preserved without alteration:
 --   Fishing: Auto Fish, Auto Cast, Auto Shake, Auto Reel, Control Bar Size & Changer, Progress Speed & Changer
 --   Auto: Auto Sell (with interval), Auto Appraise (with appraiser, tier, size, mutation)
@@ -20,7 +20,7 @@ local playerGui = localPlayer:WaitForChild("PlayerGui")
 local function notify(msg)
 	pcall(function()
 		game:GetService("StarterGui"):SetCore("SendNotification", {
-			Title = "Zer0 Hub",
+			Title = "Zer0 hub",
 			Text = tostring(msg),
 			Duration = 3,
 		})
@@ -219,7 +219,10 @@ local AppraiseMutations = {
 	"Fabulous", "Unlucky", "Jackpot", "Tryhard", "Decayed", "Honey", "Floral",
 }
 table.sort(AppraiseMutations)
-table.remove(AppraiseMutations, table.find(AppraiseMutations, "None"))
+local noneIdx = table.find(AppraiseMutations, "None")
+if noneIdx then
+	table.remove(AppraiseMutations, noneIdx)
+end
 table.insert(AppraiseMutations, 1, "None")
 
 -- ==========================================
@@ -670,9 +673,8 @@ end
 
 -- ==========================================
 -- HUMAN-CRAFTED FULL DARK BLACK GUI
--- Compact Tab Window + Left-Middle Circle ("Z")
--- Left Tabs: Fishing -> Auto -> Teleport -> Misc
--- Collapsible Sections with Left Arrow (Minimized by Default)
+-- Fixed layout sizing & clipping so every section and item renders cleanly
+-- Close confirmation popup before destroying GUI
 -- ==========================================
 local guiParent = playerGui
 pcall(function()
@@ -688,18 +690,18 @@ end
 
 local UI = {
 	Black = Color3.fromRGB(0, 0, 0),
-	Surface = Color3.fromRGB(10, 10, 12),
-	Raised = Color3.fromRGB(17, 17, 20),
-	Hover = Color3.fromRGB(25, 25, 29),
-	Active = Color3.fromRGB(35, 35, 40),
-	Line = Color3.fromRGB(28, 28, 33),
-	LineBright = Color3.fromRGB(54, 54, 62),
+	Surface = Color3.fromRGB(11, 11, 13),
+	Raised = Color3.fromRGB(18, 18, 21),
+	Hover = Color3.fromRGB(27, 27, 31),
+	Active = Color3.fromRGB(36, 36, 42),
+	Line = Color3.fromRGB(30, 30, 35),
+	LineBright = Color3.fromRGB(58, 58, 66),
 	White = Color3.fromRGB(246, 246, 248),
-	TextSoft = Color3.fromRGB(154, 154, 162),
-	TextDim = Color3.fromRGB(108, 108, 116),
+	TextSoft = Color3.fromRGB(160, 160, 168),
+	TextDim = Color3.fromRGB(112, 112, 120),
 	OnBg = Color3.fromRGB(238, 238, 242),
 	OnText = Color3.fromRGB(8, 8, 10),
-	DangerHover = Color3.fromRGB(145, 28, 34),
+	DangerHover = Color3.fromRGB(150, 32, 38),
 }
 
 local function tween(obj, props, duration, style, dir)
@@ -776,16 +778,17 @@ screenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 screenGui.IgnoreGuiInset = true
 screenGui.Parent = guiParent
 
-local SIDEBAR_WIDTH = 138
-local NORMAL_SIZE = UDim2.new(0, 448, 0, 292)
-local NORMAL_POS = UDim2.new(0.5, -224, 0.5, -146)
-local MAX_SIZE = UDim2.new(0, 560, 0, 390)
-local MAX_POS = UDim2.new(0.5, -280, 0.5, -195)
+local SIDEBAR_WIDTH = 132
+local NORMAL_SIZE = UDim2.new(0, 468, 0, 304)
+local NORMAL_POS = UDim2.new(0.5, -234, 0.5, -152)
+local MAX_SIZE = UDim2.new(0, 580, 0, 400)
+local MAX_POS = UDim2.new(0.5, -290, 0.5, -200)
 local CIRCLE_SIZE = UDim2.new(0, 38, 0, 38)
 local LEFT_MIDDLE_POS = UDim2.new(0, 14, 0.5, -19)
 
 local isMaximized = false
 local isMinimizedCircle = false
+local confirmOpen = false
 local preCirclePos = NORMAL_POS
 local preCircleSize = NORMAL_SIZE
 
@@ -809,14 +812,14 @@ windowStroke.Thickness = 1
 windowStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
 windowStroke.Parent = mainWindow
 
--- Top Header Bar (44px)
+-- Top Header Bar (46px)
 local topBar = Instance.new("Frame")
 topBar.Name = "TopBar"
-topBar.Size = UDim2.new(1, 0, 0, 44)
+topBar.Size = UDim2.new(1, 0, 0, 46)
 topBar.Position = UDim2.new(0, 0, 0, 0)
 topBar.BackgroundColor3 = UI.Black
 topBar.BorderSizePixel = 0
-topBar.ZIndex = 5
+topBar.ZIndex = 10
 topBar.Parent = mainWindow
 
 local topDivider = Instance.new("Frame")
@@ -824,16 +827,15 @@ topDivider.Size = UDim2.new(1, 0, 0, 1)
 topDivider.Position = UDim2.new(0, 0, 1, -1)
 topDivider.BackgroundColor3 = UI.Line
 topDivider.BorderSizePixel = 0
-topDivider.ZIndex = 6
-topBar.Parent = mainWindow
+topDivider.ZIndex = 11
 topDivider.Parent = topBar
 
 local titleStack = Instance.new("Frame")
 titleStack.Name = "TitleStack"
-titleStack.Size = UDim2.new(0, 175, 1, -4)
+titleStack.Size = UDim2.new(0, 180, 1, -4)
 titleStack.Position = UDim2.new(0, 14, 0, 2)
 titleStack.BackgroundTransparency = 1
-titleStack.ZIndex = 6
+titleStack.ZIndex = 11
 titleStack.Parent = topBar
 
 local titleLabel = Instance.new("TextLabel")
@@ -846,8 +848,8 @@ titleLabel.TextXAlignment = Enum.TextXAlignment.Left
 titleLabel.TextYAlignment = Enum.TextYAlignment.Center
 titleLabel.BackgroundTransparency = 1
 titleLabel.Size = UDim2.new(1, 0, 0, 18)
-titleLabel.Position = UDim2.new(0, 0, 0, 2)
-titleLabel.ZIndex = 7
+titleLabel.Position = UDim2.new(0, 0, 0, 3)
+titleLabel.ZIndex = 12
 titleLabel.Parent = titleStack
 
 local authorLabel = Instance.new("TextLabel")
@@ -860,8 +862,8 @@ authorLabel.TextXAlignment = Enum.TextXAlignment.Left
 authorLabel.TextYAlignment = Enum.TextYAlignment.Center
 authorLabel.BackgroundTransparency = 1
 authorLabel.Size = UDim2.new(1, 0, 0, 13)
-authorLabel.Position = UDim2.new(0, 0, 0, 20)
-authorLabel.ZIndex = 7
+authorLabel.Position = UDim2.new(0, 0, 0, 22)
+authorLabel.ZIndex = 12
 authorLabel.Parent = titleStack
 
 -- Window Controls: Minimize (-), Maximize (+), Close (x)
@@ -870,7 +872,7 @@ controlsGroup.Name = "WindowControls"
 controlsGroup.Size = UDim2.new(0, 84, 0, 24)
 controlsGroup.Position = UDim2.new(1, -96, 0.5, -12)
 controlsGroup.BackgroundTransparency = 1
-controlsGroup.ZIndex = 7
+controlsGroup.ZIndex = 12
 controlsGroup.Parent = topBar
 
 local controlsLayout = Instance.new("UIListLayout")
@@ -890,7 +892,7 @@ local function createWinBtn(symbol, isClose)
 	btn.TextSize = 12
 	btn.BorderSizePixel = 0
 	btn.AutoButtonColor = false
-	btn.ZIndex = 8
+	btn.ZIndex = 13
 	btn.Parent = controlsGroup
 
 	Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 7)
@@ -924,14 +926,14 @@ local closeBtn = createWinBtn("x", true)
 -- Body Area (Below TopBar)
 local bodyFrame = Instance.new("Frame")
 bodyFrame.Name = "Body"
-bodyFrame.Size = UDim2.new(1, 0, 1, -44)
-bodyFrame.Position = UDim2.new(0, 0, 0, 44)
+bodyFrame.Size = UDim2.new(1, 0, 1, -46)
+bodyFrame.Position = UDim2.new(0, 0, 0, 46)
 bodyFrame.BackgroundColor3 = UI.Black
 bodyFrame.BorderSizePixel = 0
 bodyFrame.ZIndex = 2
 bodyFrame.Parent = mainWindow
 
--- Left Tab Sidebar (138px wide on left side)
+-- Left Tab Sidebar (132px wide on left side)
 local leftSidebar = Instance.new("Frame")
 leftSidebar.Name = "LeftSidebar"
 leftSidebar.Size = UDim2.new(0, SIDEBAR_WIDTH, 1, 0)
@@ -962,16 +964,147 @@ tabListLayout.Padding = UDim.new(0, 6)
 tabListLayout.SortOrder = Enum.SortOrder.LayoutOrder
 tabListLayout.Parent = tabListHolder
 
--- Right Content Area
+-- Right Content Area (do NOT clip dropdowns/sections awkwardly; ScrollingFrame handles overflow)
 local rightContent = Instance.new("Frame")
 rightContent.Name = "RightContent"
 rightContent.Size = UDim2.new(1, -SIDEBAR_WIDTH, 1, 0)
 rightContent.Position = UDim2.new(0, SIDEBAR_WIDTH, 0, 0)
 rightContent.BackgroundColor3 = UI.Black
 rightContent.BorderSizePixel = 0
-rightContent.ClipsDescendants = true
+rightContent.ClipsDescendants = false
 rightContent.ZIndex = 3
 rightContent.Parent = bodyFrame
+
+-- Close Confirmation Popup Overlay inside MainWindow
+local confirmBackdrop = Instance.new("Frame")
+confirmBackdrop.Name = "CloseConfirmBackdrop"
+confirmBackdrop.Size = UDim2.new(1, 0, 1, 0)
+confirmBackdrop.Position = UDim2.new(0, 0, 0, 0)
+confirmBackdrop.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
+confirmBackdrop.BackgroundTransparency = 1
+confirmBackdrop.BorderSizePixel = 0
+confirmBackdrop.Visible = false
+confirmBackdrop.ZIndex = 30
+confirmBackdrop.Parent = mainWindow
+
+local confirmCard = Instance.new("Frame")
+confirmCard.Name = "ConfirmCard"
+confirmCard.Size = UDim2.new(0, 250, 0, 128)
+confirmCard.Position = UDim2.new(0.5, -125, 0.5, -64)
+confirmCard.BackgroundColor3 = UI.Surface
+confirmCard.BorderSizePixel = 0
+confirmCard.ZIndex = 31
+confirmCard.Parent = confirmBackdrop
+Instance.new("UICorner", confirmCard).CornerRadius = UDim.new(0, 12)
+local confirmStroke = Instance.new("UIStroke", confirmCard)
+confirmStroke.Color = UI.LineBright
+confirmStroke.Thickness = 1
+
+local confirmTitle = Instance.new("TextLabel")
+confirmTitle.Text = "Close Zer0 hub?"
+confirmTitle.TextColor3 = UI.White
+confirmTitle.Font = Enum.Font.GothamBold
+confirmTitle.TextSize = 13
+confirmTitle.TextXAlignment = Enum.TextXAlignment.Center
+confirmTitle.BackgroundTransparency = 1
+confirmTitle.Size = UDim2.new(1, -20, 0, 22)
+confirmTitle.Position = UDim2.new(0, 10, 0, 16)
+confirmTitle.ZIndex = 32
+confirmTitle.Parent = confirmCard
+
+local confirmDesc = Instance.new("TextLabel")
+confirmDesc.Text = "Are you sure you want to close the menu?"
+confirmDesc.TextColor3 = UI.TextSoft
+confirmDesc.Font = Enum.Font.Gotham
+confirmDesc.TextSize = 11
+confirmDesc.TextWrapped = true
+confirmDesc.TextXAlignment = Enum.TextXAlignment.Center
+confirmDesc.BackgroundTransparency = 1
+confirmDesc.Size = UDim2.new(1, -24, 0, 32)
+confirmDesc.Position = UDim2.new(0, 12, 0, 40)
+confirmDesc.ZIndex = 32
+confirmDesc.Parent = confirmCard
+
+local cancelCloseBtn = Instance.new("TextButton")
+cancelCloseBtn.Name = "CancelBtn"
+cancelCloseBtn.Text = "Cancel"
+cancelCloseBtn.TextColor3 = UI.White
+cancelCloseBtn.Font = Enum.Font.GothamSemiBold
+cancelCloseBtn.TextSize = 11
+cancelCloseBtn.BackgroundColor3 = UI.Raised
+cancelCloseBtn.Size = UDim2.new(0, 104, 0, 30)
+cancelCloseBtn.Position = UDim2.new(0, 16, 1, -42)
+cancelCloseBtn.BorderSizePixel = 0
+cancelCloseBtn.AutoButtonColor = false
+cancelCloseBtn.ZIndex = 32
+cancelCloseBtn.Parent = confirmCard
+Instance.new("UICorner", cancelCloseBtn).CornerRadius = UDim.new(0, 8)
+local cancelStroke = Instance.new("UIStroke", cancelCloseBtn)
+cancelStroke.Color = UI.Line
+cancelStroke.Thickness = 1
+
+local confirmCloseBtn = Instance.new("TextButton")
+confirmCloseBtn.Name = "ConfirmCloseBtn"
+confirmCloseBtn.Text = "Close"
+confirmCloseBtn.TextColor3 = UI.White
+confirmCloseBtn.Font = Enum.Font.GothamSemiBold
+confirmCloseBtn.TextSize = 11
+confirmCloseBtn.BackgroundColor3 = UI.DangerHover
+confirmCloseBtn.Size = UDim2.new(0, 104, 0, 30)
+confirmCloseBtn.Position = UDim2.new(1, -120, 1, -42)
+confirmCloseBtn.BorderSizePixel = 0
+confirmCloseBtn.AutoButtonColor = false
+confirmCloseBtn.ZIndex = 32
+confirmCloseBtn.Parent = confirmCard
+Instance.new("UICorner", confirmCloseBtn).CornerRadius = UDim.new(0, 8)
+
+cancelCloseBtn.MouseEnter:Connect(function()
+	tween(cancelCloseBtn, {BackgroundColor3 = UI.Hover}, 0.12)
+	tween(cancelStroke, {Color = UI.LineBright}, 0.12)
+end)
+cancelCloseBtn.MouseLeave:Connect(function()
+	tween(cancelCloseBtn, {BackgroundColor3 = UI.Raised}, 0.12)
+	tween(cancelStroke, {Color = UI.Line}, 0.12)
+end)
+
+local function setConfirmPopup(show)
+	confirmOpen = show
+	if show then
+		confirmBackdrop.Visible = true
+		confirmCard.Size = UDim2.new(0, 210, 0, 108)
+		confirmCard.Position = UDim2.new(0.5, -105, 0.5, -54)
+		tween(confirmBackdrop, {BackgroundTransparency = 0.55}, 0.16)
+		tween(confirmCard, {
+			Size = UDim2.new(0, 250, 0, 128),
+			Position = UDim2.new(0.5, -125, 0.5, -64),
+		}, 0.18, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
+	else
+		local hideT = tween(confirmBackdrop, {BackgroundTransparency = 1}, 0.14)
+		tween(confirmCard, {
+			Size = UDim2.new(0, 210, 0, 108),
+			Position = UDim2.new(0.5, -105, 0.5, -54),
+		}, 0.14)
+		hideT.Completed:Connect(function()
+			if not confirmOpen then
+				confirmBackdrop.Visible = false
+			end
+		end)
+	end
+end
+
+cancelCloseBtn.MouseButton1Click:Connect(function()
+	setConfirmPopup(false)
+end)
+
+confirmCloseBtn.MouseButton1Click:Connect(function()
+	confirmOpen = false
+	local outTween = tween(mainWindow, {
+		Size = UDim2.new(0, mainWindow.AbsoluteSize.X * 0.92, 0, mainWindow.AbsoluteSize.Y * 0.92),
+	}, 0.16, Enum.EasingStyle.Quint, Enum.EasingDirection.In)
+	outTween.Completed:Connect(function()
+		screenGui:Destroy()
+	end)
+end)
 
 -- Smaller Minimized Circle Button ("Z" in middle white color, full black background, left-middle of screen)
 local circleBtn = Instance.new("TextButton")
@@ -986,7 +1119,7 @@ circleBtn.TextSize = 17
 circleBtn.BorderSizePixel = 0
 circleBtn.AutoButtonColor = false
 circleBtn.Visible = false
-circleBtn.ZIndex = 20
+circleBtn.ZIndex = 40
 circleBtn.Parent = screenGui
 
 Instance.new("UICorner", circleBtn).CornerRadius = UDim.new(1, 0)
@@ -995,7 +1128,7 @@ circleStroke.Color = UI.LineBright
 circleStroke.Thickness = 1
 
 makeDraggable(topBar, mainWindow, function()
-	return isMinimizedCircle or isMaximized
+	return isMinimizedCircle or isMaximized or confirmOpen
 end)
 
 local circleWasDragged = makeDraggable(circleBtn, circleBtn, function()
@@ -1004,6 +1137,9 @@ end)
 
 local function minimizeToCircle()
 	if isMinimizedCircle then return end
+	if confirmOpen then
+		setConfirmPopup(false)
+	end
 	isMinimizedCircle = true
 	preCirclePos = mainWindow.Position
 	preCircleSize = isMaximized and NORMAL_SIZE or mainWindow.Size
@@ -1057,7 +1193,7 @@ circleBtn.MouseButton1Click:Connect(function()
 end)
 
 maxBtn.MouseButton1Click:Connect(function()
-	if isMinimizedCircle then return end
+	if isMinimizedCircle or confirmOpen then return end
 	isMaximized = not isMaximized
 	maxBtn.Text = isMaximized and "=" or "+"
 	if isMaximized then
@@ -1076,12 +1212,8 @@ maxBtn.MouseButton1Click:Connect(function()
 end)
 
 closeBtn.MouseButton1Click:Connect(function()
-	local outTween = tween(mainWindow, {
-		Size = UDim2.new(0, mainWindow.AbsoluteSize.X * 0.92, 0, mainWindow.AbsoluteSize.Y * 0.92),
-	}, 0.16, Enum.EasingStyle.Quint, Enum.EasingDirection.In)
-	outTween.Completed:Connect(function()
-		screenGui:Destroy()
-	end)
+	if isMinimizedCircle then return end
+	setConfirmPopup(not confirmOpen)
 end)
 
 -- ==========================================
@@ -1130,18 +1262,20 @@ local function createTab(tabName, orderIndex)
 	local page = Instance.new("ScrollingFrame")
 	page.Name = tabName .. "Page"
 	page.Size = UDim2.new(1, 0, 1, 0)
+	page.Position = UDim2.new(0, 0, 0, 0)
 	page.BackgroundColor3 = UI.Black
 	page.BorderSizePixel = 0
 	page.ScrollBarThickness = 3
 	page.ScrollBarImageColor3 = UI.LineBright
-	page.CanvasSize = UDim2.new(0, 0, 0, 0)
+	page.CanvasSize = UDim2.new(0, 0, 0, 260)
+	page.AutomaticCanvasSize = Enum.AutomaticSize.Y
 	page.Visible = false
 	page.ZIndex = 4
 	page.Parent = rightContent
 
 	local pagePad = Instance.new("UIPadding")
 	pagePad.PaddingTop = UDim.new(0, 10)
-	pagePad.PaddingBottom = UDim.new(0, 12)
+	pagePad.PaddingBottom = UDim.new(0, 14)
 	pagePad.PaddingLeft = UDim.new(0, 10)
 	pagePad.PaddingRight = UDim.new(0, 10)
 	pagePad.Parent = page
@@ -1152,7 +1286,7 @@ local function createTab(tabName, orderIndex)
 	pageLayout.Parent = page
 
 	pageLayout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
-		page.CanvasSize = UDim2.new(0, 0, 0, pageLayout.AbsoluteContentSize.Y + 24)
+		page.CanvasSize = UDim2.new(0, 0, 0, pageLayout.AbsoluteContentSize.Y + 28)
 	end)
 
 	tabs[tabName] = {
@@ -1256,7 +1390,7 @@ local function createCollapsibleSection(parentPage, sectionTitle, orderIndex)
 	local bodyContainer = Instance.new("Frame")
 	bodyContainer.Name = "Body"
 	bodyContainer.Size = UDim2.new(1, -16, 0, 0)
-	bodyContainer.Position = UDim2.new(0, 8, 0, 36)
+	bodyContainer.Position = UDim2.new(0, 8, 0, 38)
 	bodyContainer.BackgroundTransparency = 1
 	bodyContainer.ZIndex = 6
 	bodyContainer.Parent = card
@@ -1270,7 +1404,7 @@ local function createCollapsibleSection(parentPage, sectionTitle, orderIndex)
 		if not expanded then
 			return 34
 		end
-		return 36 + bodyLayout.AbsoluteContentSize.Y + 10
+		return 38 + bodyLayout.AbsoluteContentSize.Y + 10
 	end
 
 	local function syncHeight(instant)
