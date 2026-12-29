@@ -1,4 +1,4 @@
--- Zer0 Hub (Full Dark Black UI - Left Tabs, Collapsible Sections, Circle Minimize)
+-- Zer0 Hub (Full Dark Black UI - Left Arrow Section Headers, Compact Tab Window, Left-Middle Circle Minimize)
 -- All original gameplay/utility functions preserved without alteration:
 --   Fishing: Auto Fish, Auto Cast, Auto Shake, Auto Reel, Control Bar Size & Changer, Progress Speed & Changer
 --   Auto: Auto Sell (with interval), Auto Appraise (with appraiser, tier, size, mutation)
@@ -670,10 +670,9 @@ end
 
 -- ==========================================
 -- HUMAN-CRAFTED FULL DARK BLACK GUI
+-- Compact Tab Window + Left-Middle Circle ("Z")
 -- Left Tabs: Fishing -> Auto -> Teleport -> Misc
--- Collapsible Sections (Minimized by Default)
--- Circle Minimize ("Z" in White on Full Black)
--- Minimize, Maximize & Close Buttons
+-- Collapsible Sections with Left Arrow (Minimized by Default)
 -- ==========================================
 local guiParent = playerGui
 pcall(function()
@@ -687,20 +686,18 @@ if guiParent:FindFirstChild("Zer0HubGui") then
 	guiParent.Zer0HubGui:Destroy()
 end
 
--- Pure dark black palette with subtle neutral dark borders/surfaces (no red outer border)
 local UI = {
 	Black = Color3.fromRGB(0, 0, 0),
-	Surface = Color3.fromRGB(9, 9, 10),
-	Raised = Color3.fromRGB(16, 16, 18),
-	Hover = Color3.fromRGB(24, 24, 27),
-	Active = Color3.fromRGB(34, 34, 38),
-	Line = Color3.fromRGB(28, 28, 32),
-	LineBright = Color3.fromRGB(54, 54, 60),
-	White = Color3.fromRGB(245, 245, 247),
-	TextSoft = Color3.fromRGB(150, 150, 158),
-	TextDim = Color3.fromRGB(104, 104, 112),
-	Accent = Color3.fromRGB(215, 215, 222),
-	OnBg = Color3.fromRGB(235, 235, 240),
+	Surface = Color3.fromRGB(10, 10, 12),
+	Raised = Color3.fromRGB(17, 17, 20),
+	Hover = Color3.fromRGB(25, 25, 29),
+	Active = Color3.fromRGB(35, 35, 40),
+	Line = Color3.fromRGB(28, 28, 33),
+	LineBright = Color3.fromRGB(54, 54, 62),
+	White = Color3.fromRGB(246, 246, 248),
+	TextSoft = Color3.fromRGB(154, 154, 162),
+	TextDim = Color3.fromRGB(108, 108, 116),
+	OnBg = Color3.fromRGB(238, 238, 242),
 	OnText = Color3.fromRGB(8, 8, 10),
 	DangerHover = Color3.fromRGB(145, 28, 34),
 }
@@ -721,11 +718,13 @@ local function makeDraggable(dragHandle, targetFrame, shouldBlock)
 	local dragInput = nil
 	local dragStart = Vector2.zero
 	local startPos = UDim2.new()
+	local moved = false
 
 	local function beginDrag(input)
 		if shouldBlock and shouldBlock() then return end
 		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
 			dragging = true
+			moved = false
 			dragStart = input.Position
 			startPos = targetFrame.Position
 			dragInput = input
@@ -753,6 +752,9 @@ local function makeDraggable(dragHandle, targetFrame, shouldBlock)
 	UserInputService.InputChanged:Connect(function(input)
 		if dragging and input == dragInput then
 			local delta = input.Position - dragStart
+			if delta.Magnitude > 3 then
+				moved = true
+			end
 			targetFrame.Position = UDim2.new(
 				startPos.X.Scale,
 				startPos.X.Offset + delta.X,
@@ -761,6 +763,10 @@ local function makeDraggable(dragHandle, targetFrame, shouldBlock)
 			)
 		end
 	end)
+
+	return function()
+		return moved
+	end
 end
 
 local screenGui = Instance.new("ScreenGui")
@@ -770,18 +776,20 @@ screenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 screenGui.IgnoreGuiInset = true
 screenGui.Parent = guiParent
 
-local NORMAL_SIZE = UDim2.new(0, 610, 0, 405)
-local NORMAL_POS = UDim2.new(0.5, -305, 0.5, -202)
-local MAX_SIZE = UDim2.new(0.86, 0, 0.84, 0)
-local MAX_POS = UDim2.new(0.07, 0, 0.08, 0)
-local CIRCLE_SIZE = UDim2.new(0, 52, 0, 52)
+local SIDEBAR_WIDTH = 138
+local NORMAL_SIZE = UDim2.new(0, 448, 0, 292)
+local NORMAL_POS = UDim2.new(0.5, -224, 0.5, -146)
+local MAX_SIZE = UDim2.new(0, 560, 0, 390)
+local MAX_POS = UDim2.new(0.5, -280, 0.5, -195)
+local CIRCLE_SIZE = UDim2.new(0, 38, 0, 38)
+local LEFT_MIDDLE_POS = UDim2.new(0, 14, 0.5, -19)
 
 local isMaximized = false
 local isMinimizedCircle = false
 local preCirclePos = NORMAL_POS
 local preCircleSize = NORMAL_SIZE
 
--- Main Window (Full Dark Black, no red outer border)
+-- Main Window (Full Dark Black, round corners, no red outer line)
 local mainWindow = Instance.new("Frame")
 mainWindow.Name = "MainWindow"
 mainWindow.Size = NORMAL_SIZE
@@ -792,7 +800,7 @@ mainWindow.ClipsDescendants = true
 mainWindow.Parent = screenGui
 
 local windowCorner = Instance.new("UICorner")
-windowCorner.CornerRadius = UDim.new(0, 10)
+windowCorner.CornerRadius = UDim.new(0, 14)
 windowCorner.Parent = mainWindow
 
 local windowStroke = Instance.new("UIStroke")
@@ -801,10 +809,10 @@ windowStroke.Thickness = 1
 windowStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
 windowStroke.Parent = mainWindow
 
--- Top Header Bar (40px)
+-- Top Header Bar (44px)
 local topBar = Instance.new("Frame")
 topBar.Name = "TopBar"
-topBar.Size = UDim2.new(1, 0, 0, 40)
+topBar.Size = UDim2.new(1, 0, 0, 44)
 topBar.Position = UDim2.new(0, 0, 0, 0)
 topBar.BackgroundColor3 = UI.Black
 topBar.BorderSizePixel = 0
@@ -817,39 +825,50 @@ topDivider.Position = UDim2.new(0, 0, 1, -1)
 topDivider.BackgroundColor3 = UI.Line
 topDivider.BorderSizePixel = 0
 topDivider.ZIndex = 6
+topBar.Parent = mainWindow
 topDivider.Parent = topBar
+
+local titleStack = Instance.new("Frame")
+titleStack.Name = "TitleStack"
+titleStack.Size = UDim2.new(0, 175, 1, -4)
+titleStack.Position = UDim2.new(0, 14, 0, 2)
+titleStack.BackgroundTransparency = 1
+titleStack.ZIndex = 6
+titleStack.Parent = topBar
 
 local titleLabel = Instance.new("TextLabel")
 titleLabel.Name = "Title"
-titleLabel.Text = "Zer0 Hub"
+titleLabel.Text = "Zer0 hub"
 titleLabel.TextColor3 = UI.White
 titleLabel.Font = Enum.Font.GothamBold
 titleLabel.TextSize = 14
 titleLabel.TextXAlignment = Enum.TextXAlignment.Left
+titleLabel.TextYAlignment = Enum.TextYAlignment.Center
 titleLabel.BackgroundTransparency = 1
-titleLabel.Size = UDim2.new(0, 140, 1, 0)
-titleLabel.Position = UDim2.new(0, 14, 0, 0)
-titleLabel.ZIndex = 6
-titleLabel.Parent = topBar
+titleLabel.Size = UDim2.new(1, 0, 0, 18)
+titleLabel.Position = UDim2.new(0, 0, 0, 2)
+titleLabel.ZIndex = 7
+titleLabel.Parent = titleStack
 
-local subtitleLabel = Instance.new("TextLabel")
-subtitleLabel.Name = "Subtitle"
-subtitleLabel.Text = "Fisch"
-subtitleLabel.TextColor3 = UI.TextDim
-subtitleLabel.Font = Enum.Font.GothamMedium
-subtitleLabel.TextSize = 11
-subtitleLabel.TextXAlignment = Enum.TextXAlignment.Left
-subtitleLabel.BackgroundTransparency = 1
-subtitleLabel.Size = UDim2.new(0, 80, 1, 0)
-subtitleLabel.Position = UDim2.new(0, 92, 0, 1)
-subtitleLabel.ZIndex = 6
-subtitleLabel.Parent = topBar
+local authorLabel = Instance.new("TextLabel")
+authorLabel.Name = "Author"
+authorLabel.Text = "made by NotThatAnik"
+authorLabel.TextColor3 = UI.TextDim
+authorLabel.Font = Enum.Font.GothamMedium
+authorLabel.TextSize = 9
+authorLabel.TextXAlignment = Enum.TextXAlignment.Left
+authorLabel.TextYAlignment = Enum.TextYAlignment.Center
+authorLabel.BackgroundTransparency = 1
+authorLabel.Size = UDim2.new(1, 0, 0, 13)
+authorLabel.Position = UDim2.new(0, 0, 0, 20)
+authorLabel.ZIndex = 7
+authorLabel.Parent = titleStack
 
--- Window Controls: Minimize (-), Maximize ([ ]), Close (X)
+-- Window Controls: Minimize (-), Maximize (+), Close (x)
 local controlsGroup = Instance.new("Frame")
 controlsGroup.Name = "WindowControls"
 controlsGroup.Size = UDim2.new(0, 84, 0, 24)
-controlsGroup.Position = UDim2.new(1, -94, 0.5, -12)
+controlsGroup.Position = UDim2.new(1, -96, 0.5, -12)
 controlsGroup.BackgroundTransparency = 1
 controlsGroup.ZIndex = 7
 controlsGroup.Parent = topBar
@@ -874,7 +893,7 @@ local function createWinBtn(symbol, isClose)
 	btn.ZIndex = 8
 	btn.Parent = controlsGroup
 
-	Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 6)
+	Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 7)
 	local stroke = Instance.new("UIStroke", btn)
 	stroke.Color = UI.Line
 	stroke.Thickness = 1
@@ -905,15 +924,14 @@ local closeBtn = createWinBtn("x", true)
 -- Body Area (Below TopBar)
 local bodyFrame = Instance.new("Frame")
 bodyFrame.Name = "Body"
-bodyFrame.Size = UDim2.new(1, 0, 1, -40)
-bodyFrame.Position = UDim2.new(0, 0, 0, 40)
+bodyFrame.Size = UDim2.new(1, 0, 1, -44)
+bodyFrame.Position = UDim2.new(0, 0, 0, 44)
 bodyFrame.BackgroundColor3 = UI.Black
 bodyFrame.BorderSizePixel = 0
 bodyFrame.ZIndex = 2
 bodyFrame.Parent = mainWindow
 
--- Left Tab Sidebar (Fixed width 132px on the left side)
-local SIDEBAR_WIDTH = 132
+-- Left Tab Sidebar (138px wide on left side)
 local leftSidebar = Instance.new("Frame")
 leftSidebar.Name = "LeftSidebar"
 leftSidebar.Size = UDim2.new(0, SIDEBAR_WIDTH, 1, 0)
@@ -940,7 +958,7 @@ tabListHolder.ZIndex = 4
 tabListHolder.Parent = leftSidebar
 
 local tabListLayout = Instance.new("UIListLayout")
-tabListLayout.Padding = UDim.new(0, 5)
+tabListLayout.Padding = UDim.new(0, 6)
 tabListLayout.SortOrder = Enum.SortOrder.LayoutOrder
 tabListLayout.Parent = tabListHolder
 
@@ -955,16 +973,16 @@ rightContent.ClipsDescendants = true
 rightContent.ZIndex = 3
 rightContent.Parent = bodyFrame
 
--- Minimized Circle Button ("Z" in middle white color, full black background)
+-- Smaller Minimized Circle Button ("Z" in middle white color, full black background, left-middle of screen)
 local circleBtn = Instance.new("TextButton")
 circleBtn.Name = "MinimizedCircle"
 circleBtn.Size = CIRCLE_SIZE
-circleBtn.Position = UDim2.new(0.5, -26, 0.5, -26)
+circleBtn.Position = LEFT_MIDDLE_POS
 circleBtn.BackgroundColor3 = UI.Black
 circleBtn.Text = "Z"
 circleBtn.TextColor3 = UI.White
 circleBtn.Font = Enum.Font.GothamBlack
-circleBtn.TextSize = 22
+circleBtn.TextSize = 17
 circleBtn.BorderSizePixel = 0
 circleBtn.AutoButtonColor = false
 circleBtn.Visible = false
@@ -974,13 +992,13 @@ circleBtn.Parent = screenGui
 Instance.new("UICorner", circleBtn).CornerRadius = UDim.new(1, 0)
 local circleStroke = Instance.new("UIStroke", circleBtn)
 circleStroke.Color = UI.LineBright
-circleStroke.Thickness = 1.2
+circleStroke.Thickness = 1
 
 makeDraggable(topBar, mainWindow, function()
 	return isMinimizedCircle or isMaximized
 end)
 
-makeDraggable(circleBtn, circleBtn, function()
+local circleWasDragged = makeDraggable(circleBtn, circleBtn, function()
 	return not isMinimizedCircle
 end)
 
@@ -990,20 +1008,13 @@ local function minimizeToCircle()
 	preCirclePos = mainWindow.Position
 	preCircleSize = isMaximized and NORMAL_SIZE or mainWindow.Size
 
-	local targetCirclePos = UDim2.new(
-		0,
-		math.clamp(preCirclePos.X.Offset + 24, 16, math.max(16, workspace.CurrentCamera.ViewportSize.X - 68)),
-		0,
-		math.clamp(preCirclePos.Y.Offset + 8, 16, math.max(16, workspace.CurrentCamera.ViewportSize.Y - 68))
-	)
-
-	circleBtn.Position = targetCirclePos
-	circleBtn.Size = UDim2.new(0, 10, 0, 10)
+	circleBtn.Position = LEFT_MIDDLE_POS
+	circleBtn.Size = UDim2.new(0, 8, 0, 8)
 	circleBtn.TextTransparency = 1
 
 	local shrinkTween = tween(mainWindow, {
-		Size = UDim2.new(0, 52, 0, 52),
-		Position = targetCirclePos,
+		Size = UDim2.new(0, 38, 0, 38),
+		Position = LEFT_MIDDLE_POS,
 	}, 0.2, Enum.EasingStyle.Quint, Enum.EasingDirection.In)
 
 	tween(windowCorner, {CornerRadius = UDim.new(1, 0)}, 0.18)
@@ -1027,12 +1038,12 @@ local function restoreFromCircle()
 	local openSize = isMaximized and MAX_SIZE or preCircleSize
 
 	circleBtn.Visible = false
-	mainWindow.Size = UDim2.new(0, 52, 0, 52)
-	mainWindow.Position = circleBtn.Position
+	mainWindow.Size = UDim2.new(0, 38, 0, 38)
+	mainWindow.Position = LEFT_MIDDLE_POS
 	windowCorner.CornerRadius = UDim.new(1, 0)
 	mainWindow.Visible = true
 
-	tween(windowCorner, {CornerRadius = UDim.new(0, 10)}, 0.22)
+	tween(windowCorner, {CornerRadius = UDim.new(0, 14)}, 0.22)
 	tween(mainWindow, {
 		Size = openSize,
 		Position = openPos,
@@ -1040,7 +1051,10 @@ local function restoreFromCircle()
 end
 
 minBtn.MouseButton1Click:Connect(minimizeToCircle)
-circleBtn.MouseButton1Click:Connect(restoreFromCircle)
+circleBtn.MouseButton1Click:Connect(function()
+	if circleWasDragged() then return end
+	restoreFromCircle()
+end)
 
 maxBtn.MouseButton1Click:Connect(function()
 	if isMinimizedCircle then return end
@@ -1063,7 +1077,7 @@ end)
 
 closeBtn.MouseButton1Click:Connect(function()
 	local outTween = tween(mainWindow, {
-		Size = UDim2.new(mainWindow.Size.X.Scale * 0.92, mainWindow.Size.X.Offset * 0.92, mainWindow.Size.Y.Scale * 0.92, mainWindow.Size.Y.Offset * 0.92),
+		Size = UDim2.new(0, mainWindow.AbsoluteSize.X * 0.92, 0, mainWindow.AbsoluteSize.Y * 0.92),
 	}, 0.16, Enum.EasingStyle.Quint, Enum.EasingDirection.In)
 	outTween.Completed:Connect(function()
 		screenGui:Destroy()
@@ -1071,7 +1085,7 @@ closeBtn.MouseButton1Click:Connect(function()
 end)
 
 -- ==========================================
--- UI BUILDERS (COLLAPSIBLE SECTIONS DEFAULT MINIMIZED)
+-- UI BUILDERS (COLLAPSIBLE SECTIONS WITH LEFT ARROW, MINIMIZED BY DEFAULT)
 -- ==========================================
 local tabs = {}
 local activeTabName = nil
@@ -1080,7 +1094,7 @@ local function createTab(tabName, orderIndex)
 	local tabBtn = Instance.new("TextButton")
 	tabBtn.Name = tabName .. "Tab"
 	tabBtn.LayoutOrder = orderIndex
-	tabBtn.Size = UDim2.new(1, 0, 0, 32)
+	tabBtn.Size = UDim2.new(1, 0, 0, 34)
 	tabBtn.BackgroundColor3 = UI.Black
 	tabBtn.Text = ""
 	tabBtn.BorderSizePixel = 0
@@ -1088,12 +1102,12 @@ local function createTab(tabName, orderIndex)
 	tabBtn.ZIndex = 4
 	tabBtn.Parent = tabListHolder
 
-	Instance.new("UICorner", tabBtn).CornerRadius = UDim.new(0, 6)
+	Instance.new("UICorner", tabBtn).CornerRadius = UDim.new(0, 8)
 
 	local indicator = Instance.new("Frame")
 	indicator.Name = "Indicator"
 	indicator.Size = UDim2.new(0, 2, 0, 14)
-	indicator.Position = UDim2.new(0, 3, 0.5, -7)
+	indicator.Position = UDim2.new(0, 4, 0.5, -7)
 	indicator.BackgroundColor3 = UI.White
 	indicator.BackgroundTransparency = 1
 	indicator.BorderSizePixel = 0
@@ -1128,8 +1142,8 @@ local function createTab(tabName, orderIndex)
 	local pagePad = Instance.new("UIPadding")
 	pagePad.PaddingTop = UDim.new(0, 10)
 	pagePad.PaddingBottom = UDim.new(0, 12)
-	pagePad.PaddingLeft = UDim.new(0, 12)
-	pagePad.PaddingRight = UDim.new(0, 12)
+	pagePad.PaddingLeft = UDim.new(0, 10)
+	pagePad.PaddingRight = UDim.new(0, 10)
 	pagePad.Parent = page
 
 	local pageLayout = Instance.new("UIListLayout")
@@ -1185,7 +1199,7 @@ local function createTab(tabName, orderIndex)
 	return page
 end
 
--- Sections start MINIMIZED by default and smoothly expand/collapse
+-- Sections start MINIMIZED by default with an arrow on the LEFT side of the header
 local function createCollapsibleSection(parentPage, sectionTitle, orderIndex)
 	local expanded = false -- Default minimized
 
@@ -1199,7 +1213,7 @@ local function createCollapsibleSection(parentPage, sectionTitle, orderIndex)
 	card.ZIndex = 5
 	card.Parent = parentPage
 
-	Instance.new("UICorner", card).CornerRadius = UDim.new(0, 7)
+	Instance.new("UICorner", card).CornerRadius = UDim.new(0, 9)
 	local cardStroke = Instance.new("UIStroke", card)
 	cardStroke.Color = UI.Line
 	cardStroke.Thickness = 1
@@ -1214,28 +1228,30 @@ local function createCollapsibleSection(parentPage, sectionTitle, orderIndex)
 	headerBtn.ZIndex = 6
 	headerBtn.Parent = card
 
+	local leftArrow = Instance.new("TextLabel")
+	leftArrow.Name = "LeftArrow"
+	leftArrow.Text = ">"
+	leftArrow.TextColor3 = UI.TextSoft
+	leftArrow.Font = Enum.Font.GothamBold
+	leftArrow.TextSize = 12
+	leftArrow.TextXAlignment = Enum.TextXAlignment.Center
+	leftArrow.BackgroundTransparency = 1
+	leftArrow.Size = UDim2.new(0, 16, 1, 0)
+	leftArrow.Position = UDim2.new(0, 10, 0, 0)
+	leftArrow.ZIndex = 6
+	leftArrow.Parent = headerBtn
+
 	local titleLbl = Instance.new("TextLabel")
 	titleLbl.Text = sectionTitle
-	titleLbl.TextColor3 = UI.White
+	titleLbl.TextColor3 = UI.TextSoft
 	titleLbl.Font = Enum.Font.GothamSemiBold
 	titleLbl.TextSize = 12
 	titleLbl.TextXAlignment = Enum.TextXAlignment.Left
 	titleLbl.BackgroundTransparency = 1
 	titleLbl.Size = UDim2.new(1, -36, 1, 0)
-	titleLbl.Position = UDim2.new(0, 12, 0, 0)
+	titleLbl.Position = UDim2.new(0, 28, 0, 0)
 	titleLbl.ZIndex = 6
 	titleLbl.Parent = headerBtn
-
-	local chevron = Instance.new("TextLabel")
-	chevron.Text = ">"
-	chevron.TextColor3 = UI.TextSoft
-	chevron.Font = Enum.Font.GothamBold
-	chevron.TextSize = 12
-	chevron.BackgroundTransparency = 1
-	chevron.Size = UDim2.new(0, 20, 1, 0)
-	chevron.Position = UDim2.new(1, -26, 0, 0)
-	chevron.ZIndex = 6
-	chevron.Parent = headerBtn
 
 	local bodyContainer = Instance.new("Frame")
 	bodyContainer.Name = "Body"
@@ -1274,18 +1290,19 @@ local function createCollapsibleSection(parentPage, sectionTitle, orderIndex)
 
 	headerBtn.MouseEnter:Connect(function()
 		tween(titleLbl, {TextColor3 = UI.White}, 0.12)
-		tween(chevron, {TextColor3 = UI.White}, 0.12)
+		tween(leftArrow, {TextColor3 = UI.White}, 0.12)
 	end)
 
 	headerBtn.MouseLeave:Connect(function()
 		tween(titleLbl, {TextColor3 = expanded and UI.White or UI.TextSoft}, 0.12)
-		tween(chevron, {TextColor3 = UI.TextSoft}, 0.12)
+		tween(leftArrow, {TextColor3 = expanded and UI.White or UI.TextSoft}, 0.12)
 	end)
 
 	headerBtn.MouseButton1Click:Connect(function()
 		expanded = not expanded
-		chevron.Text = expanded and "v" or ">"
+		leftArrow.Text = expanded and "v" or ">"
 		tween(titleLbl, {TextColor3 = expanded and UI.White or UI.TextSoft}, 0.15)
+		tween(leftArrow, {TextColor3 = expanded and UI.White or UI.TextSoft}, 0.15)
 		syncHeight(false)
 	end)
 
@@ -1310,7 +1327,7 @@ local function addToggle(sectionObj, labelText, defaultVal, orderIdx, callback)
 	row.BorderSizePixel = 0
 	row.ZIndex = 7
 	row.Parent = sectionObj.container
-	Instance.new("UICorner", row).CornerRadius = UDim.new(0, 6)
+	Instance.new("UICorner", row).CornerRadius = UDim.new(0, 8)
 
 	local lbl = Instance.new("TextLabel")
 	lbl.Text = labelText
@@ -1386,7 +1403,7 @@ local function addButton(sectionObj, btnText, orderIdx, callback)
 	btn.AutoButtonColor = false
 	btn.ZIndex = 7
 	btn.Parent = sectionObj.container
-	Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 6)
+	Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 8)
 	local stroke = Instance.new("UIStroke", btn)
 	stroke.Color = UI.Line
 	stroke.Thickness = 1
@@ -1422,7 +1439,7 @@ local function addSlider(sectionObj, labelText, minVal, maxVal, defaultVal, incr
 	container.BorderSizePixel = 0
 	container.ZIndex = 7
 	container.Parent = sectionObj.container
-	Instance.new("UICorner", container).CornerRadius = UDim.new(0, 6)
+	Instance.new("UICorner", container).CornerRadius = UDim.new(0, 8)
 
 	local lbl = Instance.new("TextLabel")
 	lbl.Text = labelText
@@ -1510,7 +1527,7 @@ local function addDropdown(sectionObj, labelText, optionsList, defaultVal, order
 	wrapper.ClipsDescendants = true
 	wrapper.ZIndex = 7
 	wrapper.Parent = sectionObj.container
-	Instance.new("UICorner", wrapper).CornerRadius = UDim.new(0, 6)
+	Instance.new("UICorner", wrapper).CornerRadius = UDim.new(0, 8)
 
 	local topBtn = Instance.new("TextButton")
 	topBtn.Size = UDim2.new(1, 0, 0, 32)
@@ -1552,7 +1569,7 @@ local function addDropdown(sectionObj, labelText, optionsList, defaultVal, order
 	listFrame.CanvasSize = UDim2.new(0, 0, 0, 0)
 	listFrame.ZIndex = 9
 	listFrame.Parent = wrapper
-	Instance.new("UICorner", listFrame).CornerRadius = UDim.new(0, 6)
+	Instance.new("UICorner", listFrame).CornerRadius = UDim.new(0, 7)
 
 	local optLayout = Instance.new("UIListLayout", listFrame)
 	optLayout.Padding = UDim.new(0, 2)
@@ -1589,6 +1606,7 @@ local function addDropdown(sectionObj, labelText, optionsList, defaultVal, order
 			optBtn.AutoButtonColor = false
 			optBtn.ZIndex = 10
 			optBtn.Parent = listFrame
+			Instance.new("UICorner", optBtn).CornerRadius = UDim.new(0, 6)
 
 			optBtn.MouseEnter:Connect(function()
 				tween(optBtn, {BackgroundColor3 = UI.Hover, TextColor3 = UI.White}, 0.1)
@@ -1639,7 +1657,7 @@ local function addInput(sectionObj, labelText, placeholderText, orderIdx, callba
 	row.BorderSizePixel = 0
 	row.ZIndex = 7
 	row.Parent = sectionObj.container
-	Instance.new("UICorner", row).CornerRadius = UDim.new(0, 6)
+	Instance.new("UICorner", row).CornerRadius = UDim.new(0, 8)
 
 	local lbl = Instance.new("TextLabel")
 	lbl.Text = labelText
@@ -1667,7 +1685,7 @@ local function addInput(sectionObj, labelText, placeholderText, orderIdx, callba
 	box.BorderSizePixel = 0
 	box.ZIndex = 8
 	box.Parent = row
-	Instance.new("UICorner", box).CornerRadius = UDim.new(0, 5)
+	Instance.new("UICorner", box).CornerRadius = UDim.new(0, 6)
 	local boxStroke = Instance.new("UIStroke", box)
 	boxStroke.Color = UI.Line
 	boxStroke.Thickness = 1
@@ -1690,7 +1708,7 @@ local autoPage = createTab("Auto", 2)
 local teleportPage = createTab("Teleport", 3)
 local miscPage = createTab("Misc", 4)
 
--- 1. FISHING TAB (Sections minimized by default)
+-- 1. FISHING TAB (Sections minimized by default, arrow on left of header)
 local fishSec = createCollapsibleSection(fishingPage, "Fishing Controls", 1)
 addToggle(fishSec, "Auto Fish", false, 1, function(v)
 	FishingState.AutoFishing = v
@@ -1724,7 +1742,7 @@ addToggle(spooferSec, "Progress Speed Changer", false, 4, function(v)
 	FishingState.ProgressSpeedEnabled = v
 end)
 
--- 2. AUTO TAB (Sections minimized by default)
+-- 2. AUTO TAB (Sections minimized by default, arrow on left of header)
 local sellSec = createCollapsibleSection(autoPage, "Auto Sell", 1)
 addInput(sellSec, "Sell Interval (s)", "60", 1, function(txt)
 	local num = tonumber(txt)
@@ -1756,7 +1774,7 @@ setAppraiseToggleUI = addToggle(appraiseSec, "Auto Appraise", false, 5, function
 	setAutoAppraise(v)
 end)
 
--- 3. TELEPORT TAB (Sections minimized by default)
+-- 3. TELEPORT TAB (Sections minimized by default, arrow on left of header)
 local locSec = createCollapsibleSection(teleportPage, "Teleport to Location", 1)
 local selectedLoc = LocationNames[1] or ""
 addDropdown(locSec, "Select Place", LocationNames, selectedLoc, 1, function(v)
@@ -1822,7 +1840,7 @@ addButton(plrSec, "Teleport to Player", 3, function()
 	end
 end)
 
--- 4. MISC TAB (Sections minimized by default)
+-- 4. MISC TAB (Sections minimized by default, arrow on left of header)
 local miscSec = createCollapsibleSection(miscPage, "Player & World Misc", 1)
 addToggle(miscSec, "Full Brightness", false, 1, function(v)
 	setFullBrightness(v)
@@ -1848,4 +1866,4 @@ if tabs["Fishing"] then
 	tabs["Fishing"].button.MouseButton1Click:Fire()
 end
 
-notify("Zer0 Hub loaded.")
+notify("Zer0 hub loaded.")
