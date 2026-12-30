@@ -38,6 +38,33 @@ local function bind(signal, handler)
 	return connection
 end
 
+do
+	local fileName = "Zer0Hub_settings.json"
+	local HttpService = game:GetService("HttpService")
+	local pending = false
+	Session.saved = {}
+	pcall(function()
+		if isfile and readfile and isfile(fileName) then
+			local data = HttpService:JSONDecode(readfile(fileName))
+			if type(data) == "table" then
+				Session.saved = data
+			end
+		end
+	end)
+	Session.save = function()
+		if pending then
+			return
+		end
+		pending = true
+		task.delay(0.4, function()
+			pending = false
+			pcall(function()
+				writefile(fileName, HttpService:JSONEncode(Session.saved))
+			end)
+		end)
+	end
+end
+
 local FishingState = {
 	AutoFishing = false,
 	AutoCast = true,
@@ -747,7 +774,7 @@ local function setSpeedEnabled(enabled)
 end
 
 local noclipConn = nil
-local savedCollide = {}
+local noclipParts = {}
 local function setNoclip(enabled)
 	MiscState.Noclip = enabled
 	if noclipConn then
@@ -755,34 +782,25 @@ local function setNoclip(enabled)
 		noclipConn = nil
 	end
 	if enabled then
-		savedCollide = {}
-		local char = localPlayer.Character
-		if char then
-			for _, desc in ipairs(char:GetDescendants()) do
-				if desc:IsA("BasePart") then
-					savedCollide[desc] = desc.CanCollide
-				end
+		noclipConn = bind(RunService.Stepped, function()
+			local character = localPlayer.Character
+			if not character then
+				return
 			end
-		end
-		noclipConn = bind(RunService.Heartbeat, function()
-			local char2 = localPlayer.Character
-			if not char2 then return end
-			for _, desc in ipairs(char2:GetDescendants()) do
-				if desc:IsA("BasePart") then
-					desc.CanCollide = false
+			for _, part in ipairs(character:GetDescendants()) do
+				if part:IsA("BasePart") and part.CanCollide then
+					noclipParts[part] = true
+					part.CanCollide = false
 				end
 			end
 		end)
 	else
-		local char = localPlayer.Character
-		if char then
-			for _, desc in ipairs(char:GetDescendants()) do
-				if desc:IsA("BasePart") then
-					desc.CanCollide = (savedCollide[desc] ~= nil) and savedCollide[desc] or true
-				end
+		for part in pairs(noclipParts) do
+			if part.Parent then
+				part.CanCollide = true
 			end
 		end
-		savedCollide = {}
+		table.clear(noclipParts)
 	end
 end
 
@@ -2672,6 +2690,8 @@ do
 	local boosting = false
 	local run = 0
 	local addedConn = nil
+	local qualityBefore = nil
+	local capBefore = nil
 
 	local function change(obj, property, value)
 		pcall(function()
@@ -2693,9 +2713,22 @@ do
 			change(obj, "Reflectance", 0)
 			change(obj, "CastShadow", false)
 		elseif obj:IsA("Decal") then
-			change(obj, "Transparency", 1)
-		elseif obj:IsA("ParticleEmitter") or obj:IsA("Trail") or obj:IsA("Beam") or obj:IsA("Smoke") or obj:IsA("Fire") or obj:IsA("Sparkles") or obj:IsA("PostEffect") then
+			local model = obj:FindFirstAncestorWhichIsA("Model")
+			if not (model and Players:GetPlayerFromCharacter(model)) then
+				change(obj, "Transparency", 1)
+			end
+		elseif obj:IsA("ParticleEmitter") or obj:IsA("Trail") or obj:IsA("Beam") or obj:IsA("Smoke") or obj:IsA("Fire") or obj:IsA("Sparkles") or obj:IsA("PostEffect") or obj:IsA("Light") or obj:IsA("Clouds") then
 			change(obj, "Enabled", false)
+		elseif obj:IsA("SurfaceAppearance") or obj:IsA("Atmosphere") then
+			change(obj, "Parent", nil)
+		elseif obj:IsA("SpecialMesh") then
+			change(obj, "TextureId", "")
+		end
+		if obj:IsA("MeshPart") then
+			change(obj, "TextureID", "")
+		end
+		if obj:IsA("Sky") then
+			change(obj, "Parent", nil)
 		end
 	end
 
@@ -2711,14 +2744,44 @@ do
 			addedConn = nil
 		end
 
+		pcall(function()
+			local rendering = settings().Rendering
+			if enabled then
+				qualityBefore = rendering.QualityLevel
+				rendering.QualityLevel = Enum.QualityLevel.Level01
+			elseif qualityBefore then
+				rendering.QualityLevel = qualityBefore
+			end
+		end)
+		pcall(function()
+			sethiddenproperty(workspace.Terrain, "Decoration", not enabled)
+		end)
+		pcall(function()
+			if enabled then
+				capBefore = getfpscap and getfpscap() or 60
+				setfpscap(999)
+			else
+				setfpscap(capBefore or 60)
+			end
+		end)
+
 		if enabled then
 			change(Lighting, "GlobalShadows", false)
+			change(Lighting, "EnvironmentDiffuseScale", 0)
+			change(Lighting, "EnvironmentSpecularScale", 0)
+			change(Lighting, "ShadowSoftness", 0)
 			local terrain = workspace:FindFirstChildOfClass("Terrain")
 			if terrain then
 				change(terrain, "WaterWaveSize", 0)
 				change(terrain, "WaterReflectance", 0)
 			end
-			addedConn = workspace.DescendantAdded:Connect(strip)
+			addedConn = workspace.DescendantAdded:Connect(function(obj)
+				task.defer(function()
+					if current == run then
+						strip(obj)
+					end
+				end)
+			end)
 			task.spawn(function()
 				for _, source in ipairs({workspace, Lighting}) do
 					for i, obj in ipairs(source:GetDescendants()) do
@@ -2891,28 +2954,50 @@ do
 		end
 	end
 
+	local function load(key, fallback)
+		local value = Session.saved[key]
+		if type(value) ~= type(fallback) then
+			return fallback
+		end
+		return value
+	end
+	local function setting(key, value, apply)
+		apply(value)
+		return function(newValue)
+			Session.saved[key] = newValue
+			apply(newValue)
+			Session.save()
+		end
+	end
+
 	local notifySec = createCollapsibleSection(settingsPage, "Notifications", 1, true)
-	addToggle(notifySec, "Normal Notifications", true, 1, function(v)
+	local normal = load("normal", true)
+	addToggle(notifySec, "Normal Notifications", normal, 1, setting("normal", normal, function(v)
 		NotifySettings.Normal = v
-	end)
-	addToggle(notifySec, "Fish Notifications", true, 2, function(v)
+	end))
+	local fish = load("fish", true)
+	addToggle(notifySec, "Fish Notifications", fish, 2, setting("fish", fish, function(v)
 		NotifySettings.Fish = v
-	end)
-	addSlider(notifySec, "Fish Card Time (s)", 3, 10, 5, 1, 3, function(v)
+	end))
+	local cardTime = load("cardTime", 5)
+	addSlider(notifySec, "Fish Card Time (s)", 3, 10, cardTime, 1, 3, setting("cardTime", cardTime, function(v)
 		duration = v
-	end)
+	end))
 
 	local lookSec = createCollapsibleSection(settingsPage, "Interface", 2)
-	addDropdown(lookSec, "Menu Scale", {"80%", "90%", "100%", "110%", "120%"}, "100%", 1, function(v)
+	local menuScale = load("scale", "100%")
+	addDropdown(lookSec, "Menu Scale", {"80%", "90%", "100%", "110%", "120%"}, menuScale, 1, setting("scale", menuScale, function(v)
 		userScale = (tonumber((v:gsub("%%", ""))) or 100) / 100
 		fitToScreen()
-	end)
-	addToggle(lookSec, "Background Particles", true, 2, function(v)
+	end))
+	local particles = load("particles", true)
+	addToggle(lookSec, "Background Particles", particles, 2, setting("particles", particles, function(v)
 		setVisible(bodyFrame, "Particles", v)
-	end)
-	addToggle(lookSec, "FPS and Ping", true, 3, function(v)
+	end))
+	local stats = load("stats", true)
+	addToggle(lookSec, "FPS and Ping", stats, 3, setting("stats", stats, function(v)
 		setVisible(leftSidebar, "Stats", v)
-	end)
+	end))
 
 	local menuSec = createCollapsibleSection(settingsPage, "Menu", 3)
 	addButton(menuSec, "Reset Size and Position", 1, function()
@@ -3058,6 +3143,29 @@ do
 		return obj
 	end
 
+	local rows_loading = true
+	local function saveBinds()
+		if rows_loading then
+			return
+		end
+		local binds = {}
+		for name, entry in pairs(rows) do
+			if not entry.menu then
+				binds[name] = entry.key and entry.key.Name or ""
+			end
+		end
+		Session.saved.binds = binds
+		Session.saved.menuKey = Session.menuKey.Name
+		Session.save()
+	end
+
+	local function toKey(name)
+		local ok, key = pcall(function()
+			return Enum.KeyCode[name]
+		end)
+		return ok and key or nil
+	end
+
 	local function addRow(name, key, removable)
 		order += 1
 		local row = make("Frame", {LayoutOrder = order, Size = UDim2.new(1, 0, 0, 34), BackgroundColor3 = UI.Raised, BorderSizePixel = 0, ZIndex = 7}, bindSec.container)
@@ -3089,6 +3197,7 @@ do
 				end
 				rows[name] = nil
 				row:Destroy()
+				saveBinds()
 			end)
 		end
 	end
@@ -3105,10 +3214,20 @@ do
 			notify("That keybind already exists")
 		else
 			addRow(name, nil, true)
+			saveBinds()
 		end
 		picker.SetOptions(functionNames, "")
 	end)
+	Session.menuKey = toKey(Session.saved.menuKey) or Session.menuKey
 	addRow("Open / Close Menu", Session.menuKey, false)
+	if type(Session.saved.binds) == "table" then
+		for name, keyName in pairs(Session.saved.binds) do
+			if Session.toggles[name] then
+				addRow(name, toKey(keyName), true)
+			end
+		end
+	end
+	rows_loading = false
 
 	bind(UserInputService.InputBegan, function(input)
 		if input.UserInputType ~= Enum.UserInputType.Keyboard then
@@ -3124,6 +3243,7 @@ do
 			end
 			listening.button.Text = listening.key and listening.key.Name or "Set key"
 			listening = nil
+			saveBinds()
 			return
 		end
 		if UserInputService:GetFocusedTextBox() then
@@ -3181,4 +3301,4 @@ screenGui.Destroying:Connect(function()
 	end)
 end)
 
-notify(UserInputService.KeyboardEnabled and "Loaded. Right Shift hides the menu." or "Loaded successfully.")
+notify(UserInputService.KeyboardEnabled and ("Loaded. " .. Session.menuKey.Name .. " hides the menu.") or "Loaded successfully.")
