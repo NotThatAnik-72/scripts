@@ -386,6 +386,41 @@ local NotifySettings = {Normal = true, Fish = true}
 local lastHooked = nil
 local onFishHooked = nil
 local reelControllerModule = nil
+local hookCalls = 0
+
+local function findFish(value, depth)
+	if type(value) ~= "table" or depth > 3 then
+		return nil
+	end
+	local fish = rawget(value, "fish") or rawget(value, "Fish")
+	if type(fish) == "table" and type(fish.Name) == "string" then
+		return fish
+	elseif type(fish) == "string" then
+		return {Name = fish, Mutation = rawget(value, "mutation") or rawget(value, "Mutation")}
+	end
+	for _, child in pairs(value) do
+		local found = findFish(child, depth + 1)
+		if found then
+			return found
+		end
+	end
+	return nil
+end
+
+local function reportFish(...)
+	hookCalls += 1
+	for i = 1, select("#", ...) do
+		local ok, fish = pcall(findFish, (select(i, ...)), 1)
+		if ok and fish then
+			lastHooked = {name = fish.Name, mutation = fish.Mutation}
+			if onFishHooked then
+				task.spawn(onFishHooked, lastHooked)
+			end
+			return true
+		end
+	end
+	return false
+end
 pcall(function()
 	local reelController = ReplicatedStorage:WaitForChild("client", 10):WaitForChild("legacyControllers", 10):WaitForChild("ReelController", 10)
 	if reelController then
@@ -395,24 +430,26 @@ pcall(function()
 			if not mod._OldStartReel and mod.StartReel then
 				mod._OldStartReel = mod.StartReel
 			end
+			if not mod._OldNew and type(mod.new) == "function" then
+				mod._OldNew = mod.new
+			end
+			if mod._OldNew then
+				mod.new = function(...)
+					local found = reportFish(...)
+					local results = table.pack(mod._OldNew(...))
+					if not found then
+						reportFish(results[1])
+					end
+					return table.unpack(results, 1, results.n)
+				end
+			end
 			if mod._OldStartReel then
-				mod.StartReel = function(arg)
-					pcall(function()
-						local fish = arg and arg.fish
-						if fish and fish.Name then
-							lastHooked = {
-								name = fish.Name,
-								mutation = fish.Mutation,
-								shiny = fish.Shiny,
-								sparkling = fish.Sparkling,
-								time = os.clock(),
-							}
-							if onFishHooked then
-								task.spawn(onFishHooked, lastHooked)
-							end
-						end
-					end)
-					local activeReel = mod._OldStartReel(arg)
+				mod.StartReel = function(...)
+					local found = reportFish(...)
+					local activeReel = mod._OldStartReel(...)
+					if not found then
+						reportFish(activeReel)
+					end
 					if not activeReel then
 						return activeReel
 					end
@@ -2489,7 +2526,7 @@ do
 end
 
 if not reelControllerModule then
-	notify("Reel hook unavailable: fish card shows after catch")
+	notify("Reel hook unavailable on this executor")
 end
 screenGui.Destroying:Connect(function()
 	FishingState.AutoFishing = false
@@ -2787,9 +2824,7 @@ do
 	end
 
 	local lastName, lastShown = nil, 0
-	local hookShownAt = nil
 	onFishHooked = function(info)
-		hookShownAt = os.clock()
 		if info.name == lastName and os.clock() - lastShown < 3 then
 			return
 		end
@@ -2797,39 +2832,26 @@ do
 		showFish(info)
 	end
 
-	local function readCatch(obj)
-		if obj.Name ~= "catch" or not obj.Parent or obj.Parent.Name ~= "announcements" then
+	local explained = false
+	local reelConn = playerGui.ChildAdded:Connect(function(child)
+		if child.Name ~= "reel" or explained then
 			return
 		end
-		if hookShownAt and os.clock() - hookShownAt < 120 then
-			hookShownAt = nil
+		task.wait(1)
+		if not NotifySettings.Fish or os.clock() - lastShown < 5 then
 			return
 		end
-		task.wait(0.3)
-		local texts = {}
-		local nodes = obj:GetDescendants()
-		table.insert(nodes, obj)
-		for _, node in ipairs(nodes) do
-			if node:IsA("TextLabel") and node.Text ~= "" then
-				table.insert(texts, (node.Text:gsub("<[^>]->", "")))
-			end
+		explained = true
+		if not reelControllerModule then
+			notify("Fish card error 1: reel module blocked")
+		elseif hookCalls == 0 then
+			notify("Fish card error 2: reel hook not called")
+		else
+			notify("Fish card error 3: no fish data")
 		end
-		if #texts == 0 then
-			return
-		end
-		local whole = table.concat(texts, " ")
-		getRarity("")
-		local found = nil
-		for name in pairs(fishLibrary or {}) do
-			if type(name) == "string" and string.find(whole, name, 1, true) and (not found or #name > #found) then
-				found = name
-			end
-		end
-		showFish({name = found or texts[1], mutation = "Unknown"})
-	end
-	local catchConn = playerGui.DescendantAdded:Connect(readCatch)
+	end)
 	screenGui.Destroying:Connect(function()
-		catchConn:Disconnect()
+		reelConn:Disconnect()
 	end)
 
 	local function setVisible(parent, name, visible)
