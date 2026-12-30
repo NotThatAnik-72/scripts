@@ -181,8 +181,98 @@ local Locations = {
 	["Hades' Underworld of Indefinite"] = CFrame.new(-8868.21, -4243.17, 514.04) * CFrame.Angles(math.rad(0), math.rad(83), math.rad(-0.0)),
 	["Aether"] = CFrame.new(-95.52, -654.75, 977.04) * CFrame.Angles(math.rad(-0.0), math.rad(-9.95), math.rad(-0.0)),
 	["Hawaii"] = CFrame.new(-1341.58, 130.32, -39929.91) * CFrame.Angles(math.rad(-180), math.rad(-88.99), math.rad(-180)),
-	["(NEW) The Shady Bazzar"] = CFrame.new(-2769.01, -1024.54, 6196.56) * CFrame.Angles(math.rad(0), math.rad(90), math.rad(0)),
+	["The Shady Bazaar"] = CFrame.new(-2769.01, -1024.54, 6196.56) * CFrame.Angles(math.rad(0), math.rad(90), math.rad(0)),
 }
+
+Locations["Cursed Isle"] = CFrame.new(1860, 140, 1210)
+Locations["Drylands"] = CFrame.new(-6200, 185, -1500)
+Locations["Aquarium"] = CFrame.new(3699, 4255, 2999)
+
+for _, place in ipairs({
+	{"Abaia's Chamber", -26520, 3133, -4823},
+	{"Abyssal Zenith - Astral Cavern", -13800, -11230, 165},
+	{"Ancient Isle Pond", 5833, 125, 401},
+	{"Ashbrook Town", -4781, 138, -1378},
+	{"Blue Moon Pool", 2600, 150, 2400},
+	{"Boreal Hollow", 21385, 249, 3816},
+	{"Boreal Pines - Astral Cavern", 21875, 110, 4255},
+	{"Cryogenic Canal (Cave)", 20128, 666, 5388},
+	{"Cryogenic Canal - Astral Cavern", 20095, 520, 5415},
+	{"Desolate Pocket", -1625, -205, -2785},
+	{"Dr. It Fish's Lair", -945, -245, -2175},
+	{"Drylands Sand", -6200, 180, -1500},
+	{"Dunehaven", -6200, 180, -1500},
+	{"Enchanted Crevice", 20, 160, -1040},
+	{"Everturn Forest - Astral Cavern", 2510, 125, -2587},
+	{"Frozen Furnace", 19713, 144, 5311},
+	{"Gloomy Crevice", -194, 130, -4669},
+	{"Kraken Lair", -4316, -890, 1831},
+	{"Lower Deep", -194, 130, -4669},
+	{"Mariana's Veil", -1500, 125, 530},
+	{"Mermaid Cove", -3530, 130, 550},
+	{"Monty's Lab", -194, 130, -4669},
+	{"Moosewood Village", 350, 135, 250},
+	{"Mushgrove Swamp", 2425, 130, -670},
+	{"Nate's Cave", -935, 130, -1105},
+	{"Northern Summit", 19500, 133, 5300},
+	{"Obsidian Pocket", 135, -6550, 18},
+	{"Obsidian Trench", -1629, -12355, 83},
+	{"Olm Cave", -200, 130, 1925},
+	{"Olympian Fissure", -4265, -1117, 1825},
+	{"Outer Deep", -194, 130, -4669},
+	{"Scoria Mines", -4781, 138, -1378},
+	{"Scoria Volcano", -4781, 138, -1378},
+	{"Shark Sanctuary", -4026, -1890, -731},
+	{"Skycrest", 2900, 1620, 900},
+	{"Snowcap Island - Astral Cavern", 2674, 145, 2578},
+	{"Sovereignty Mines", 20, 160, -1040},
+	{"Sunstone Cave", -935, 130, -1105},
+	{"Terrapin Hideaway", -200, 130, 1925},
+	{"The Chasm", -935, 130, -1105},
+	{"The Claypans", -6200, 180, -1500},
+	{"The Deep", -194, 130, -4669},
+	{"The Laboratory (Oil Rig)", -1785, 130, -485},
+	{"The Sunken Reservoir", -6200, 180, -1500},
+	{"Tidefall Castle", 3223, 130, 850},
+	{"Trade Plaza", 535, 82, 775},
+	{"Trident Vault", -1763, -400, -2162},
+	{"Tridents Temple", -1485, -225, -2195},
+	{"Upper Sunstone", -935, 130, -1105},
+	{"Verdant Pocket", -2680, 154, -2078},
+	{"Vertigo Caves", -110, -515, 1040},
+	{"Vertigos Dip", -110, -515, 1040},
+	{"Wrath of Olympus", -4265, -1117, 1825},
+}) do
+	if not Locations[place[1]] then
+		Locations[place[1]] = CFrame.new(place[2], place[3] + 5, place[4])
+	end
+end
+
+Locations["Oscar's Locker"] = CFrame.new(493, 135, 4117)
+
+local function mergeGamePlaces()
+	local function simplify(name)
+		return (name:lower():gsub("[^%w]", ""))
+	end
+	pcall(function()
+		for _, spot in ipairs(workspace.world.spawns.TpSpots:GetChildren()) do
+			if spot:IsA("BasePart") then
+				local known = false
+				for name, place in pairs(Locations) do
+					if simplify(name) == simplify(spot.Name) or (place.Position - spot.Position).Magnitude < 150 then
+						known = true
+						break
+					end
+				end
+				if not known then
+					local title = spot.Name:gsub("_", " "):gsub("^%l", string.upper)
+					Locations[title] = spot.CFrame + Vector3.new(0, 5, 0)
+				end
+			end
+		end
+	end)
+end
+mergeGamePlaces()
 
 local LocationNames = {}
 for name in pairs(Locations) do
@@ -256,14 +346,15 @@ end
 
 local rfFishingRodCast = nil
 pcall(function()
-	rfFishingRodCast = ReplicatedStorage:WaitForChild("packages"):WaitForChild("Net"):FindFirstChild("RF/FishingRod/Cast")
+	rfFishingRodCast = ReplicatedStorage:WaitForChild("packages", 10):WaitForChild("Net", 10):FindFirstChild("RF/FishingRod/Cast")
 end)
 
 local NotifySettings = {Normal = true, Fish = true}
 local lastHooked = nil
+local onFishHooked = nil
 local reelControllerModule = nil
 pcall(function()
-	local reelController = ReplicatedStorage:WaitForChild("client"):WaitForChild("legacyControllers"):FindFirstChild("ReelController")
+	local reelController = ReplicatedStorage:WaitForChild("client", 10):WaitForChild("legacyControllers", 10):FindFirstChild("ReelController")
 	if reelController then
 		local ok, mod = pcall(require, reelController)
 		if ok and type(mod) == "table" then
@@ -284,6 +375,9 @@ pcall(function()
 								sparkling = fish.Sparkling,
 								time = os.clock(),
 							}
+							if onFishHooked then
+								task.spawn(onFishHooked, lastHooked)
+							end
 						end
 					end)
 					if not activeReel then
@@ -818,12 +912,14 @@ root.BackgroundTransparency = 1
 root.Parent = screenGui
 rootScale.Parent = root
 
+local userScale = 1
 local function fitToScreen()
 	local size = screenGui.AbsoluteSize
 	if size.X < 1 or size.Y < 1 then
 		return
 	end
 	local scale = math.clamp(math.min(size.X / 620, size.Y / 430), 0.5, 1.3)
+	scale *= userScale
 	rootScale.Scale = scale
 	root.Size = UDim2.fromScale(1 / scale, 1 / scale)
 end
@@ -2140,7 +2236,7 @@ end)
 
 local locSec = createCollapsibleSection(teleportPage, "Teleport to Location", 1, true)
 local selectedLoc = LocationNames[1] or ""
-addDropdown(locSec, "Select Place", LocationNames, selectedLoc, 1, function(v)
+local placeDropdown = addDropdown(locSec, "Select Place", LocationNames, selectedLoc, 1, function(v)
 	selectedLoc = v
 end)
 addButton(locSec, "Teleport to Selected Place", 2, function()
@@ -2273,6 +2369,7 @@ do
 	field.BackgroundTransparency = 1
 	field.ClipsDescendants = true
 	field.ZIndex = 1
+	field.Name = "Particles"
 	field.Parent = bodyFrame
 	local random = Random.new()
 	for _ = 1, UserInputService.TouchEnabled and 8 or 16 do
@@ -2300,6 +2397,7 @@ do
 	stats.TextSize = 10
 	stats.Text = "FPS --  |  -- ms"
 	stats.ZIndex = 6
+	stats.Name = "Stats"
 	stats.Parent = leftSidebar
 	Instance.new("UICorner", stats).CornerRadius = UDim.new(0, 9)
 	local frames, elapsed = 0, 0
@@ -2513,28 +2611,10 @@ do
 end
 
 do
-	local rarityColors = {
-		Common = Color3.fromRGB(190, 190, 190),
-		Uncommon = Color3.fromRGB(110, 220, 130),
-		Unusual = Color3.fromRGB(110, 190, 255),
-		Rare = Color3.fromRGB(80, 140, 255),
-		Legendary = Color3.fromRGB(255, 190, 60),
-		Mythical = Color3.fromRGB(255, 80, 110),
-		Exotic = Color3.fromRGB(215, 110, 255),
-		Secret = Color3.fromRGB(80, 255, 220),
-	}
+	local duration = 5
+	local fishCount = 0
+	local shownAt = nil
 	local fishLibrary = nil
-
-	local function getRarity(name)
-		if fishLibrary == nil then
-			local ok, result = pcall(function()
-				return require(ReplicatedStorage.shared.modules.library.fish)
-			end)
-			fishLibrary = ok and result or false
-		end
-		local entry = fishLibrary and fishLibrary[name]
-		return entry and entry.Rarity or nil
-	end
 
 	local function make(class, props, parent)
 		local obj = Instance.new(class)
@@ -2542,96 +2622,88 @@ do
 		obj.Parent = parent
 		return obj
 	end
+	local function round(obj, radius)
+		make("UICorner", {CornerRadius = UDim.new(0, radius)}, obj)
+	end
+
+	local fishList = make("Frame", {Name = "FishCards", Position = UDim2.new(0, 12, 0, 66), Size = UDim2.new(0, 230, 1, -76), BackgroundTransparency = 1, ZIndex = 100}, root)
+	make("UIListLayout", {Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder}, fishList)
+
+	local function getRarity(name)
+		if fishLibrary == nil then
+			local ok, result = pcall(function()
+				return require(ReplicatedStorage.shared.modules.library.fish)
+			end)
+			fishLibrary = (ok and type(result) == "table") and result or false
+		end
+		local entry = fishLibrary and fishLibrary[name]
+		return entry and entry.Rarity or nil
+	end
 
 	local function showFish(info)
-		if not NotifySettings.Fish or not toastList.Parent then
+		if not NotifySettings.Fish or not fishList.Parent then
 			return
 		end
-		toastCount += 1
+		fishCount += 1
 
-		local rarity = info.rarity or getRarity(info.name)
-		local color = rarityColors[rarity] or UI.White
+		local rarity = getRarity(info.name)
 		local mutation = info.mutation
 		if mutation == nil or mutation == "" then
 			mutation = "None"
 		end
-		local detail = "Mutation: " .. tostring(mutation)
-		if info.shiny then detail ..= "  |  Shiny" end
-		if info.sparkling then detail ..= "  |  Sparkling" end
+		local slot = make("Frame", {LayoutOrder = fishCount, Size = UDim2.new(1, 0, 0, 74), BackgroundTransparency = 1, ZIndex = 100}, fishList)
+		local card = make("Frame", {Size = UDim2.new(1, 0, 1, 0), Position = UDim2.new(-1.3, 0, 0, 0), BackgroundColor3 = UI.Black, BorderSizePixel = 0, ClipsDescendants = true, ZIndex = 101}, slot)
+		round(card, 16)
+		make("UIStroke", {Color = UI.LineBright, Thickness = 1.5}, card)
 
-		local slot = make("Frame", {LayoutOrder = toastCount, Size = UDim2.new(1, 0, 0, 0), BackgroundTransparency = 1, ZIndex = 100}, toastList)
-		local card = make("Frame", {Size = UDim2.new(1, 0, 0, 72), Position = UDim2.new(1.2, 0, 0, 0), BackgroundColor3 = UI.Surface, BorderSizePixel = 0, ClipsDescendants = true, ZIndex = 101}, slot)
-		make("UICorner", {CornerRadius = UDim.new(0, 14)}, card)
-		local stroke = make("UIStroke", {Color = color, Thickness = 1.5}, card)
-		local scale = make("UIScale", {Scale = 0.85}, card)
-		local bar = make("Frame", {Size = UDim2.new(0, 4, 1, -20), Position = UDim2.new(0, 9, 0, 10), BackgroundColor3 = color, BorderSizePixel = 0, ZIndex = 102}, card)
-		make("UICorner", {CornerRadius = UDim.new(1, 0)}, bar)
+		local badge = make("Frame", {Size = UDim2.new(0, 40, 0, 40), Position = UDim2.new(0, 11, 0, 12), BackgroundColor3 = UI.White, BorderSizePixel = 0, ZIndex = 102}, card)
+		round(badge, 12)
+		local body = make("Frame", {Size = UDim2.new(0, 21, 0, 14), Position = UDim2.new(0, 7, 0, 13), BackgroundColor3 = UI.Black, BorderSizePixel = 0, ZIndex = 104}, badge)
+		round(body, 7)
+		make("Frame", {Size = UDim2.new(0, 9, 0, 9), Position = UDim2.new(0, 25, 0, 16), Rotation = 45, BackgroundColor3 = UI.Black, BorderSizePixel = 0, ZIndex = 103}, badge)
+		local eye = make("Frame", {Size = UDim2.new(0, 3, 0, 3), Position = UDim2.new(0, 4, 0, 4), BackgroundColor3 = UI.White, BorderSizePixel = 0, ZIndex = 105}, body)
+		round(eye, 2)
 
-		local function line(text, y, size, font, textColor)
-			make("TextLabel", {Text = text, TextColor3 = textColor, Font = font, TextSize = size, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, BackgroundTransparency = 1, Position = UDim2.new(0, 22, 0, y), Size = UDim2.new(1, -30, 0, 16), ZIndex = 102}, card)
+		local function line(text, y, size, font, color)
+			make("TextLabel", {Text = text, TextColor3 = color, Font = font, TextSize = size, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, BackgroundTransparency = 1, Position = UDim2.new(0, 61, 0, y), Size = UDim2.new(1, -69, 0, 16), ZIndex = 102}, card)
 		end
-		line("CAUGHT" .. (rarity and ("  |  " .. string.upper(tostring(rarity))) or ""), 9, 9, Enum.Font.GothamBold, color)
-		line(tostring(info.name), 27, 14, Enum.Font.GothamBold, UI.White)
-		line(detail, 47, 11, Enum.Font.Gotham, UI.TextSoft)
-
-		local shine = make("Frame", {Size = UDim2.new(0, 36, 2, 0), Position = UDim2.new(-0.3, 0, -0.5, 0), Rotation = 18, BackgroundColor3 = UI.White, BackgroundTransparency = 0.88, BorderSizePixel = 0, ZIndex = 103}, card)
+		line(tostring(info.name), 9, 14, Enum.Font.GothamBold, UI.White)
+		line("Rarity: " .. tostring(rarity or "Unknown"), 29, 11, Enum.Font.GothamMedium, UI.TextSoft)
+		line("Mutation: " .. tostring(mutation), 47, 11, Enum.Font.GothamMedium, UI.TextSoft)
 
 		local cards = {}
-		for _, child in ipairs(toastList:GetChildren()) do
+		for _, child in ipairs(fishList:GetChildren()) do
 			if child:IsA("Frame") then table.insert(cards, child) end
 		end
 		table.sort(cards, function(x, y) return x.LayoutOrder < y.LayoutOrder end)
-		for i = 1, #cards - 4 do
+		for i = 1, #cards - 1 do
 			cards[i]:Destroy()
 		end
 
-		tween(slot, {Size = UDim2.new(1, 0, 0, 72)}, 0.2)
 		tween(card, {Position = UDim2.new(0, 0, 0, 0)}, 0.45, Enum.EasingStyle.Back)
-		tween(scale, {Scale = 1}, 0.45, Enum.EasingStyle.Back)
-		task.delay(0.35, function()
-			if shine.Parent then
-				tween(shine, {Position = UDim2.new(1.15, 0, -0.5, 0)}, 0.7)
-				tween(stroke, {Thickness = 3}, 0.25).Completed:Connect(function()
-					tween(stroke, {Thickness = 1.5}, 0.4)
-				end)
-			end
-		end)
-		task.delay(5, function()
+		task.delay(duration, function()
 			if not slot.Parent then return end
-			tween(card, {Position = UDim2.new(1.2, 0, 0, 0)}, 0.3).Completed:Connect(function()
-				tween(slot, {Size = UDim2.new(1, 0, 0, 0)}, 0.2).Completed:Connect(function()
-					slot:Destroy()
-				end)
+			tween(card, {Position = UDim2.new(-1.3, 0, 0, 0)}, 0.3).Completed:Connect(function()
+				slot:Destroy()
 			end)
 		end)
 	end
 
-	local function onCatch(obj)
-		if obj.Name ~= "catch" or not obj.Parent or obj.Parent.Name ~= "announcements" then
+	local lastName, lastShown = nil, 0
+	onFishHooked = function(info)
+		if info.name == lastName and os.clock() - lastShown < 3 then
 			return
 		end
-		task.wait(0.25)
-		local info = lastHooked
-		lastHooked = nil
-		if info and os.clock() - info.time < 120 then
-			showFish(info)
-			return
-		end
-		local texts = {}
-		for _, child in ipairs(obj:GetDescendants()) do
-			if child:IsA("TextLabel") and child.Visible and child.Text ~= "" then
-				table.insert(texts, (child.Text:gsub("<[^>]->", "")))
-			end
-		end
-		if #texts > 0 then
-			showFish({name = table.concat(texts, " "), mutation = "Unknown"})
-		end
+		lastName, lastShown = info.name, os.clock()
+		showFish(info)
 	end
 
-	local catchConn = playerGui.DescendantAdded:Connect(onCatch)
-	screenGui.Destroying:Connect(function()
-		catchConn:Disconnect()
-	end)
+	local function setVisible(parent, name, visible)
+		local obj = parent:FindFirstChild(name)
+		if obj then
+			obj.Visible = visible
+		end
+	end
 
 	local notifySec = createCollapsibleSection(settingsPage, "Notifications", 1, true)
 	addToggle(notifySec, "Normal Notifications", true, 1, function(v)
@@ -2640,9 +2712,48 @@ do
 	addToggle(notifySec, "Fish Notifications", true, 2, function(v)
 		NotifySettings.Fish = v
 	end)
-	addButton(notifySec, "Preview Fish Notification", 3, function()
-		showFish({name = "Sample Fish", rarity = "Legendary", mutation = "Albino", shiny = true})
+	addSlider(notifySec, "Fish Card Time (s)", 3, 10, 5, 1, 3, function(v)
+		duration = v
+	end)
+
+	local lookSec = createCollapsibleSection(settingsPage, "Interface", 2)
+	addDropdown(lookSec, "Menu Scale", {"80%", "90%", "100%", "110%", "120%"}, "100%", 1, function(v)
+		userScale = (tonumber((v:gsub("%%", ""))) or 100) / 100
+		fitToScreen()
+	end)
+	addToggle(lookSec, "Background Particles", true, 2, function(v)
+		setVisible(bodyFrame, "Particles", v)
+	end)
+	addToggle(lookSec, "FPS and Ping", true, 3, function(v)
+		setVisible(leftSidebar, "Stats", v)
+	end)
+
+	local menuSec = createCollapsibleSection(settingsPage, "Menu", 3)
+	addButton(menuSec, "Reset Size and Position", 1, function()
+		NORMAL_SIZE = UDim2.new(0, 468, 0, 304)
+		NORMAL_POS = UDim2.new(0.5, -234, 0.5, -152)
+		isMaximized = false
+		tween(mainWindow, {Size = NORMAL_SIZE, Position = NORMAL_POS}, 0.25)
+	end)
+	addButton(menuSec, "Unload Script", 2, function()
+		screenGui:Destroy()
+	end)
+
+	screenGui.Destroying:Connect(function()
+		onFishHooked = nil
+		FishingState.ControlBarChangerEnabled = false
+		FishingState.ProgressSpeedEnabled = false
 	end)
 end
+
+addButton(locSec, "Refresh Places", 9, function()
+	mergeGamePlaces()
+	table.clear(LocationNames)
+	for name in pairs(Locations) do
+		table.insert(LocationNames, name)
+	end
+	table.sort(LocationNames)
+	placeDropdown.SetOptions(LocationNames)
+end)
 
 notify(UserInputService.KeyboardEnabled and "Loaded. Right Ctrl hides the menu." or "Loaded successfully.")
