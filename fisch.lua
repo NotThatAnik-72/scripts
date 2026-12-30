@@ -397,7 +397,6 @@ pcall(function()
 			end
 			if mod._OldStartReel then
 				mod.StartReel = function(arg)
-					local activeReel = mod._OldStartReel(arg)
 					pcall(function()
 						local fish = arg and arg.fish
 						if fish and fish.Name then
@@ -413,6 +412,7 @@ pcall(function()
 							end
 						end
 					end)
+					local activeReel = mod._OldStartReel(arg)
 					if not activeReel then
 						return activeReel
 					end
@@ -2667,7 +2667,24 @@ do
 		make("UICorner", {CornerRadius = UDim.new(0, radius)}, obj)
 	end
 
-	local fishList = make("Frame", {Name = "FishCards", Position = UDim2.new(0, 12, 0, 66), Size = UDim2.new(0, 230, 1, -76), BackgroundTransparency = 1, ZIndex = 100}, root)
+	local oldCard = playerGui:FindFirstChild("Zer0FishCard")
+	if oldCard then
+		oldCard:Destroy()
+	end
+	local fishGui = make("ScreenGui", {Name = "Zer0FishCard", ResetOnSpawn = false, IgnoreGuiInset = true, DisplayOrder = 10000, ZIndexBehavior = Enum.ZIndexBehavior.Sibling}, playerGui)
+	local fishList = make("Frame", {Name = "FishCards", Position = UDim2.new(0, 12, 0.28, 0), Size = UDim2.new(0, 230, 0, 80), BackgroundTransparency = 1, ZIndex = 100}, fishGui)
+	local fishScale = make("UIScale", {Scale = 1}, fishList)
+	local function fitCard()
+		local size = fishGui.AbsoluteSize
+		if size.X > 0 and size.Y > 0 then
+			fishScale.Scale = math.clamp(math.min(size.X / 800, size.Y / 450), 0.75, 1.3)
+		end
+	end
+	fitCard()
+	fishGui:GetPropertyChangedSignal("AbsoluteSize"):Connect(fitCard)
+	screenGui.Destroying:Connect(function()
+		fishGui:Destroy()
+	end)
 	make("UIListLayout", {Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder}, fishList)
 
 	local rarityColors = {
