@@ -421,7 +421,7 @@ local function findFish(value, depth)
 	if type(fish) == "table" and type(fish.Name) == "string" then
 		return fish
 	elseif type(fish) == "string" then
-		return {Name = fish, Mutation = rawget(value, "mutation") or rawget(value, "Mutation")}
+		return {Name = fish, Mutation = rawget(value, "mutation") or rawget(value, "Mutation"), Shiny = rawget(value, "shiny") or rawget(value, "Shiny"), Sparkling = rawget(value, "sparkling") or rawget(value, "Sparkling")}
 	end
 	for _, child in pairs(value) do
 		local found = findFish(child, depth + 1)
@@ -437,7 +437,7 @@ local function reportFish(...)
 	for i = 1, select("#", ...) do
 		local ok, fish = pcall(findFish, (select(i, ...)), 1)
 		if ok and fish then
-			lastHooked = {name = fish.Name, mutation = fish.Mutation}
+			lastHooked = {name = fish.Name, mutation = fish.Mutation, shiny = fish.Shiny, sparkling = fish.Sparkling}
 			if onFishHooked then
 				task.spawn(onFishHooked, lastHooked)
 			end
@@ -2760,52 +2760,6 @@ do
 	end)
 	make("UIListLayout", {Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder}, fishList)
 
-	local rarityColors = {
-		trash = Color3.fromRGB(145, 145, 145),
-		common = Color3.fromRGB(142, 187, 191),
-		uncommon = Color3.fromRGB(161, 255, 169),
-		unusual = Color3.fromRGB(192, 135, 198),
-		rare = Color3.fromRGB(119, 108, 181),
-		legendary = Color3.fromRGB(240, 181, 109),
-		mythical = Color3.fromRGB(255, 62, 120),
-		exotic = Color3.fromRGB(255, 255, 255),
-		secret = Color3.fromRGB(255, 255, 255),
-		limited = Color3.fromRGB(74, 100, 217),
-		relic = Color3.fromRGB(120, 255, 183),
-		fragment = Color3.fromRGB(255, 63, 5),
-		seed = Color3.fromRGB(175, 255, 47),
-		gemstone = Color3.fromRGB(172, 57, 255),
-		apex = Color3.fromRGB(255, 0, 0),
-		extinct = Color3.fromRGB(255, 178, 178),
-		cataclysmic = Color3.fromRGB(158, 40, 0),
-		special = Color3.fromRGB(255, 171, 255),
-		["divine secret"] = Color3.fromRGB(200, 165, 255),
-	}
-	local rarityGradients = {
-		cataclysmic = {Color3.fromRGB(127, 24, 28), Color3.fromRGB(67, 21, 6), Color3.fromRGB(158, 40, 0), Color3.fromRGB(75, 22, 8), Color3.fromRGB(127, 24, 28)},
-		special = {Color3.fromRGB(255, 171, 255), Color3.fromRGB(147, 125, 255), Color3.fromRGB(255, 214, 117), Color3.fromRGB(255, 171, 255)},
-		exotic = {Color3.fromRGB(255, 170, 200), Color3.fromRGB(255, 240, 160), Color3.fromRGB(160, 255, 210), Color3.fromRGB(170, 190, 255)},
-		secret = {Color3.fromRGB(70, 70, 70), Color3.fromRGB(255, 255, 255), Color3.fromRGB(70, 70, 70)},
-	}
-
-	local function paint(obj, key)
-		local colors = rarityGradients[key]
-		if not colors then
-			return
-		end
-		local points = {}
-		for i, color in ipairs(colors) do
-			points[i] = ColorSequenceKeypoint.new((i - 1) / (#colors - 1), color)
-		end
-		if obj:IsA("UIStroke") then
-			obj.Color = Color3.new(1, 1, 1)
-		else
-			obj.BackgroundColor3 = Color3.new(1, 1, 1)
-		end
-		local gradient = make("UIGradient", {Color = ColorSequence.new(points)}, obj)
-		TweenService:Create(gradient, TweenInfo.new(2.5, Enum.EasingStyle.Linear, Enum.EasingDirection.InOut, -1), {Rotation = 360}):Play()
-	end
-
 	local function getRarity(name)
 		if fishLibrary == nil then
 			local ok, result = pcall(function()
@@ -2824,8 +2778,6 @@ do
 		fishCount += 1
 
 		local rarity = getRarity(info.name)
-		local key = string.lower(tostring(rarity or ""))
-		local accent = rarityColors[key] or UI.LineBright
 		local mutation = info.mutation
 		if mutation == nil or mutation == "" then
 			mutation = "None"
@@ -2833,15 +2785,19 @@ do
 		local slot = make("Frame", {LayoutOrder = fishCount, Size = UDim2.new(1, 0, 0, 74), BackgroundTransparency = 1, ZIndex = 100}, fishList)
 		local card = make("Frame", {Size = UDim2.new(1, 0, 1, 0), Position = UDim2.new(-1.3, 0, 0, 0), BackgroundColor3 = UI.Black, BorderSizePixel = 0, ClipsDescendants = true, ZIndex = 101}, slot)
 		round(card, 16)
-		local stroke = make("UIStroke", {Color = accent, Thickness = 2}, card)
-		paint(stroke, key)
+		make("UIStroke", {Color = UI.White, Thickness = 2}, card)
 
 		local function line(value, y, size, font, color)
 			make("TextLabel", {Text = value, TextColor3 = color, Font = font, TextSize = size, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, BackgroundTransparency = 1, Position = UDim2.new(0, 16, 0, y), Size = UDim2.new(1, -28, 0, 16), ZIndex = 102}, card)
 		end
-		line(tostring(info.name), 9, 14, Enum.Font.GothamBold, UI.White)
-		line("Rarity: " .. tostring(rarity or "Unknown"), 29, 11, Enum.Font.GothamBold, rarityColors[key] or UI.TextSoft)
-		line("Mutation: " .. tostring(mutation), 47, 11, Enum.Font.GothamMedium, UI.TextSoft)
+		local traits = {}
+		if info.shiny then table.insert(traits, "Shiny") end
+		if info.sparkling then table.insert(traits, "Sparkling") end
+		if mutation ~= "None" then table.insert(traits, tostring(mutation)) end
+
+		line(tostring(rarity or "Unknown"), 9, 11, Enum.Font.GothamMedium, UI.White)
+		line(tostring(info.name), 27, 15, Enum.Font.GothamBold, UI.White)
+		line("Mutation: " .. (#traits > 0 and table.concat(traits, ", ") or "None"), 49, 11, Enum.Font.GothamMedium, UI.TextSoft)
 
 		local cards = {}
 		for _, child in ipairs(fishList:GetChildren()) do
