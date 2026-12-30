@@ -2745,7 +2745,7 @@ do
 		oldCard:Destroy()
 	end
 	local fishGui = make("ScreenGui", {Name = "Zer0FishCard", ResetOnSpawn = false, IgnoreGuiInset = true, DisplayOrder = 10000, ZIndexBehavior = Enum.ZIndexBehavior.Sibling}, playerGui)
-	local fishList = make("Frame", {Name = "FishCards", Position = UDim2.new(0, 12, 0.28, 0), Size = UDim2.new(0, 250, 0, 84), BackgroundTransparency = 1, ZIndex = 100}, fishGui)
+	local fishList = make("Frame", {Name = "FishCards", Position = UDim2.new(0, 12, 0.28, 0), Size = UDim2.new(0, 230, 0, 80), BackgroundTransparency = 1, ZIndex = 100}, fishGui)
 	local fishScale = make("UIScale", {Scale = 1}, fishList)
 	local function fitCard()
 		local size = fishGui.AbsoluteSize
@@ -2830,22 +2830,18 @@ do
 		if mutation == nil or mutation == "" then
 			mutation = "None"
 		end
-		local slot = make("Frame", {LayoutOrder = fishCount, Size = UDim2.new(1, 0, 0, 80), BackgroundTransparency = 1, ZIndex = 100}, fishList)
-		local card = make("Frame", {Size = UDim2.new(1, 0, 1, 0), Position = UDim2.new(-1.3, 0, 0, 0), BackgroundColor3 = UI.Black, BackgroundTransparency = 0.1, BorderSizePixel = 0, ZIndex = 101}, slot)
-		round(card, 10)
-		local stroke = make("UIStroke", {Color = accent, Thickness = 2, Transparency = 0.3}, card)
+		local slot = make("Frame", {LayoutOrder = fishCount, Size = UDim2.new(1, 0, 0, 74), BackgroundTransparency = 1, ZIndex = 100}, fishList)
+		local card = make("Frame", {Size = UDim2.new(1, 0, 1, 0), Position = UDim2.new(-1.3, 0, 0, 0), BackgroundColor3 = UI.Black, BorderSizePixel = 0, ClipsDescendants = true, ZIndex = 101}, slot)
+		round(card, 16)
+		local stroke = make("UIStroke", {Color = accent, Thickness = 2}, card)
 		paint(stroke, key)
 
-		local bar = make("Frame", {Size = UDim2.new(0, 4, 1, -32), Position = UDim2.new(0, 9, 0, 16), BackgroundColor3 = accent, BorderSizePixel = 0, ZIndex = 102}, card)
-		round(bar, 2)
-		paint(bar, key)
-
-		local function line(text, y, size, font, color)
-			make("TextLabel", {Text = text, TextColor3 = color, Font = font, TextSize = size, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, BackgroundTransparency = 1, Position = UDim2.new(0, 20, 0, y), Size = UDim2.new(1, -28, 0, 18), ZIndex = 102}, card)
+		local function line(value, y, size, font, color)
+			make("TextLabel", {Text = value, TextColor3 = color, Font = font, TextSize = size, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, BackgroundTransparency = 1, Position = UDim2.new(0, 16, 0, y), Size = UDim2.new(1, -28, 0, 16), ZIndex = 102}, card)
 		end
-		line(string.upper(tostring(info.name)), 14, 14, Enum.Font.GothamBold, UI.White)
-		line(tostring(rarity or "Unknown"), 30, 11, Enum.Font.GothamMedium, rarityColors[key] or UI.TextSoft)
-		line("Mutation: " .. tostring(mutation), 49, 10, Enum.Font.Gotham, UI.TextSoft)
+		line(tostring(info.name), 9, 14, Enum.Font.GothamBold, UI.White)
+		line("Rarity: " .. tostring(rarity or "Unknown"), 29, 11, Enum.Font.GothamBold, rarityColors[key] or UI.TextSoft)
+		line("Mutation: " .. tostring(mutation), 47, 11, Enum.Font.GothamMedium, UI.TextSoft)
 
 		local cards = {}
 		for _, child in ipairs(fishList:GetChildren()) do
