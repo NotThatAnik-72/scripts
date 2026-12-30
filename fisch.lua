@@ -274,6 +274,39 @@ local function mergeGamePlaces()
 end
 mergeGamePlaces()
 
+Locations["Ocean"] = Locations["Moosewood"]
+Locations["Deep Ocean"] = Locations["Moosewood"]
+
+local function findOpenWater(deep)
+	local character = Players.LocalPlayer.Character
+	local hrp = character and character:FindFirstChild("HumanoidRootPart")
+	if not hrp then
+		return nil
+	end
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	params.FilterDescendantsInstances = {character}
+	params.IgnoreWater = false
+	local solid = RaycastParams.new()
+	solid.FilterType = Enum.RaycastFilterType.Exclude
+	solid.FilterDescendantsInstances = {character}
+	solid.IgnoreWater = true
+
+	for radius = deep and 500 or 80, 1500, 70 do
+		for angle = 0, 330, 30 do
+			local x = hrp.Position.X + math.cos(math.rad(angle)) * radius
+			local z = hrp.Position.Z + math.sin(math.rad(angle)) * radius
+			local hit = workspace:Raycast(Vector3.new(x, 600, z), Vector3.new(0, -900, 0), params)
+			if hit and hit.Material == Enum.Material.Water then
+				if not deep or not workspace:Raycast(hit.Position, Vector3.new(0, -120, 0), solid) then
+					return CFrame.new(hit.Position + Vector3.new(0, 4, 0))
+				end
+			end
+		end
+	end
+	return nil
+end
+
 local LocationNames = {}
 for name in pairs(Locations) do
 	table.insert(LocationNames, name)
@@ -354,7 +387,7 @@ local lastHooked = nil
 local onFishHooked = nil
 local reelControllerModule = nil
 pcall(function()
-	local reelController = ReplicatedStorage:WaitForChild("client", 10):WaitForChild("legacyControllers", 10):FindFirstChild("ReelController")
+	local reelController = ReplicatedStorage:WaitForChild("client", 10):WaitForChild("legacyControllers", 10):WaitForChild("ReelController", 10)
 	if reelController then
 		local ok, mod = pcall(require, reelController)
 		if ok and type(mod) == "table" then
@@ -2240,6 +2273,14 @@ local placeDropdown = addDropdown(locSec, "Select Place", LocationNames, selecte
 	selectedLoc = v
 end)
 addButton(locSec, "Teleport to Selected Place", 2, function()
+	if selectedLoc == "Ocean" or selectedLoc == "Deep Ocean" then
+		local water = findOpenWater(selectedLoc == "Deep Ocean")
+		if not water then
+			notify("No open water found nearby")
+			return
+		end
+		Locations[selectedLoc] = water
+	end
 	local char = localPlayer.Character
 	local hrp = char and char:FindFirstChild("HumanoidRootPart")
 	if hrp and selectedLoc ~= "" and Locations[selectedLoc] then
@@ -2448,7 +2489,7 @@ do
 end
 
 if not reelControllerModule then
-	notify("Auto Reel is not supported on this executor")
+	notify("Reel hook unavailable: fish card shows after catch")
 end
 screenGui.Destroying:Connect(function()
 	FishingState.AutoFishing = false
@@ -2629,6 +2670,41 @@ do
 	local fishList = make("Frame", {Name = "FishCards", Position = UDim2.new(0, 12, 0, 66), Size = UDim2.new(0, 230, 1, -76), BackgroundTransparency = 1, ZIndex = 100}, root)
 	make("UIListLayout", {Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder}, fishList)
 
+	local rarityColors = {
+		trash = Color3.fromRGB(130, 130, 130),
+		common = Color3.fromRGB(215, 215, 215),
+		uncommon = Color3.fromRGB(85, 165, 255),
+		unusual = Color3.fromRGB(90, 215, 140),
+		rare = Color3.fromRGB(165, 110, 255),
+		legendary = Color3.fromRGB(255, 205, 55),
+		mythical = Color3.fromRGB(255, 95, 180),
+		exotic = Color3.fromRGB(120, 235, 225),
+		secret = Color3.fromRGB(255, 255, 255),
+		["divine secret"] = Color3.fromRGB(200, 165, 255),
+	}
+	local rarityGradients = {
+		exotic = {Color3.fromRGB(255, 170, 200), Color3.fromRGB(255, 240, 160), Color3.fromRGB(160, 255, 210), Color3.fromRGB(170, 190, 255)},
+		secret = {Color3.fromRGB(70, 70, 70), Color3.fromRGB(255, 255, 255), Color3.fromRGB(70, 70, 70)},
+	}
+
+	local function paint(obj, key)
+		local colors = rarityGradients[key]
+		if not colors then
+			return
+		end
+		local points = {}
+		for i, color in ipairs(colors) do
+			points[i] = ColorSequenceKeypoint.new((i - 1) / (#colors - 1), color)
+		end
+		if obj:IsA("UIStroke") then
+			obj.Color = Color3.new(1, 1, 1)
+		else
+			obj.BackgroundColor3 = Color3.new(1, 1, 1)
+		end
+		local gradient = make("UIGradient", {Color = ColorSequence.new(points)}, obj)
+		TweenService:Create(gradient, TweenInfo.new(2.5, Enum.EasingStyle.Linear, Enum.EasingDirection.InOut, -1), {Rotation = 360}):Play()
+	end
+
 	local function getRarity(name)
 		if fishLibrary == nil then
 			local ok, result = pcall(function()
@@ -2647,6 +2723,8 @@ do
 		fishCount += 1
 
 		local rarity = getRarity(info.name)
+		local key = string.lower(tostring(rarity or ""))
+		local accent = rarityColors[key] or UI.LineBright
 		local mutation = info.mutation
 		if mutation == nil or mutation == "" then
 			mutation = "None"
@@ -2654,10 +2732,12 @@ do
 		local slot = make("Frame", {LayoutOrder = fishCount, Size = UDim2.new(1, 0, 0, 74), BackgroundTransparency = 1, ZIndex = 100}, fishList)
 		local card = make("Frame", {Size = UDim2.new(1, 0, 1, 0), Position = UDim2.new(-1.3, 0, 0, 0), BackgroundColor3 = UI.Black, BorderSizePixel = 0, ClipsDescendants = true, ZIndex = 101}, slot)
 		round(card, 16)
-		make("UIStroke", {Color = UI.LineBright, Thickness = 1.5}, card)
+		local stroke = make("UIStroke", {Color = accent, Thickness = 2}, card)
+		paint(stroke, key)
 
-		local badge = make("Frame", {Size = UDim2.new(0, 40, 0, 40), Position = UDim2.new(0, 11, 0, 12), BackgroundColor3 = UI.White, BorderSizePixel = 0, ZIndex = 102}, card)
+		local badge = make("Frame", {Size = UDim2.new(0, 40, 0, 40), Position = UDim2.new(0, 11, 0, 12), BackgroundColor3 = rarityColors[key] or UI.White, BorderSizePixel = 0, ZIndex = 102}, card)
 		round(badge, 12)
+		paint(badge, key)
 		local body = make("Frame", {Size = UDim2.new(0, 21, 0, 14), Position = UDim2.new(0, 7, 0, 13), BackgroundColor3 = UI.Black, BorderSizePixel = 0, ZIndex = 104}, badge)
 		round(body, 7)
 		make("Frame", {Size = UDim2.new(0, 9, 0, 9), Position = UDim2.new(0, 25, 0, 16), Rotation = 45, BackgroundColor3 = UI.Black, BorderSizePixel = 0, ZIndex = 103}, badge)
@@ -2668,7 +2748,7 @@ do
 			make("TextLabel", {Text = text, TextColor3 = color, Font = font, TextSize = size, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, BackgroundTransparency = 1, Position = UDim2.new(0, 61, 0, y), Size = UDim2.new(1, -69, 0, 16), ZIndex = 102}, card)
 		end
 		line(tostring(info.name), 9, 14, Enum.Font.GothamBold, UI.White)
-		line("Rarity: " .. tostring(rarity or "Unknown"), 29, 11, Enum.Font.GothamMedium, UI.TextSoft)
+		line("Rarity: " .. tostring(rarity or "Unknown"), 29, 11, Enum.Font.GothamBold, rarityColors[key] or UI.TextSoft)
 		line("Mutation: " .. tostring(mutation), 47, 11, Enum.Font.GothamMedium, UI.TextSoft)
 
 		local cards = {}
@@ -2690,13 +2770,50 @@ do
 	end
 
 	local lastName, lastShown = nil, 0
+	local hookShownAt = nil
 	onFishHooked = function(info)
+		hookShownAt = os.clock()
 		if info.name == lastName and os.clock() - lastShown < 3 then
 			return
 		end
 		lastName, lastShown = info.name, os.clock()
 		showFish(info)
 	end
+
+	local function readCatch(obj)
+		if obj.Name ~= "catch" or not obj.Parent or obj.Parent.Name ~= "announcements" then
+			return
+		end
+		if hookShownAt and os.clock() - hookShownAt < 120 then
+			hookShownAt = nil
+			return
+		end
+		task.wait(0.3)
+		local texts = {}
+		local nodes = obj:GetDescendants()
+		table.insert(nodes, obj)
+		for _, node in ipairs(nodes) do
+			if node:IsA("TextLabel") and node.Text ~= "" then
+				table.insert(texts, (node.Text:gsub("<[^>]->", "")))
+			end
+		end
+		if #texts == 0 then
+			return
+		end
+		local whole = table.concat(texts, " ")
+		getRarity("")
+		local found = nil
+		for name in pairs(fishLibrary or {}) do
+			if type(name) == "string" and string.find(whole, name, 1, true) and (not found or #name > #found) then
+				found = name
+			end
+		end
+		showFish({name = found or texts[1], mutation = "Unknown"})
+	end
+	local catchConn = playerGui.DescendantAdded:Connect(readCatch)
+	screenGui.Destroying:Connect(function()
+		catchConn:Disconnect()
+	end)
 
 	local function setVisible(parent, name, visible)
 		local obj = parent:FindFirstChild(name)
@@ -2745,15 +2862,5 @@ do
 		FishingState.ProgressSpeedEnabled = false
 	end)
 end
-
-addButton(locSec, "Refresh Places", 9, function()
-	mergeGamePlaces()
-	table.clear(LocationNames)
-	for name in pairs(Locations) do
-		table.insert(LocationNames, name)
-	end
-	table.sort(LocationNames)
-	placeDropdown.SetOptions(LocationNames)
-end)
 
 notify(UserInputService.KeyboardEnabled and "Loaded. Right Ctrl hides the menu." or "Loaded successfully.")
