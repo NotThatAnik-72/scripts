@@ -31,6 +31,13 @@ local function notify(msg)
 	end)
 end
 
+local Session = {alive = true, connections = {}, toggles = {}, menuKey = Enum.KeyCode.RightShift}
+local function bind(signal, handler)
+	local connection = signal:Connect(handler)
+	table.insert(Session.connections, connection)
+	return connection
+end
+
 local FishingState = {
 	AutoFishing = false,
 	AutoCast = true,
@@ -482,8 +489,9 @@ pcall(function()
 					task.spawn(function()
 						local n = 0
 						local n2 = math.random(1, 2)
+						local frozenAt = nil
 
-						while activeReel and activeReel.AddModifier do
+						while Session.alive and activeReel and activeReel.AddModifier do
 							if FishingState.AutoFishing and FishingState.AutoReel then
 								if FishingState.ReelMode == "Instant" then
 									activeReel:AddModifier("progress", "force", 100)
@@ -522,6 +530,18 @@ pcall(function()
 								activeReel:AddModifier("progressefficiency", "force", FishingState.ProgressSpeedValue)
 							end
 
+							if FishingState.FreezeFish then
+								frozenAt = frozenAt or activeReel.fishPosition
+								if frozenAt then
+									activeReel:AddModifier("minFishPosition", "force", frozenAt)
+									activeReel:AddModifier("maxFishPosition", "force", frozenAt)
+								end
+							elseif frozenAt then
+								frozenAt = nil
+								activeReel:AddModifier("minFishPosition", "force", 0.03)
+								activeReel:AddModifier("maxFishPosition", "force", 0.97)
+							end
+
 							task.wait()
 						end
 					end)
@@ -534,7 +554,7 @@ pcall(function()
 end)
 
 task.spawn(function()
-	while true do
+	while Session.alive do
 		task.wait()
 		if not FishingState.AutoFishing or not FishingState.AutoCast then
 			task.wait(0.2)
@@ -593,7 +613,7 @@ task.spawn(function()
 end)
 
 task.spawn(function()
-	while true do
+	while Session.alive do
 		task.wait(0.01)
 		if not FishingState.AutoFishing or not FishingState.AutoShake then
 			task.wait(0.2)
@@ -648,24 +668,39 @@ task.spawn(function()
 end)
 
 local brightnessConn = nil
+local lightingBefore = nil
 local function setFullBrightness(enabled)
+	if enabled and not lightingBefore then
+		lightingBefore = {
+			Brightness = Lighting.Brightness,
+			ClockTime = Lighting.ClockTime,
+			FogEnd = Lighting.FogEnd,
+			GlobalShadows = Lighting.GlobalShadows,
+			OutdoorAmbient = Lighting.OutdoorAmbient,
+		}
+	end
 	MiscState.FullBrightness = enabled
 	if brightnessConn then
 		brightnessConn:Disconnect()
 		brightnessConn = nil
 	end
 	if enabled then
-		brightnessConn = RunService.RenderStepped:Connect(function()
+		brightnessConn = bind(RunService.RenderStepped, function()
 			Lighting.Brightness = 2
 			Lighting.ClockTime = 14
 			Lighting.FogEnd = 100000
 			Lighting.GlobalShadows = false
 			Lighting.OutdoorAmbient = Color3.fromRGB(128, 128, 128)
 		end)
+	elseif lightingBefore then
+		for property, value in pairs(lightingBefore) do
+			Lighting[property] = value
+		end
+		lightingBefore = nil
 	end
 end
 
-UserInputService.JumpRequest:Connect(function()
+bind(UserInputService.JumpRequest, function()
 	if MiscState.InfiniteJump then
 		local char = localPlayer.Character
 		local hum = char and char:FindFirstChildOfClass("Humanoid")
@@ -685,20 +720,28 @@ local function applyWalkSpeed()
 	end
 end
 
+local speedBefore = nil
 local function setSpeedEnabled(enabled)
+	local wasEnabled = MiscState.SpeedEnabled
 	MiscState.SpeedEnabled = enabled
+	if enabled and not wasEnabled then
+		local current = localPlayer.Character and localPlayer.Character:FindFirstChildOfClass("Humanoid")
+		speedBefore = current and current.WalkSpeed
+	end
 	if speedConn then
 		speedConn:Disconnect()
 		speedConn = nil
 	end
 	if enabled then
 		applyWalkSpeed()
-		speedConn = RunService.Heartbeat:Connect(applyWalkSpeed)
+		speedConn = bind(RunService.Heartbeat, applyWalkSpeed)
 	else
 		local char = localPlayer.Character
 		local hum = char and char:FindFirstChildOfClass("Humanoid")
 		if hum then
-			hum.WalkSpeed = 16
+			if wasEnabled then
+				hum.WalkSpeed = speedBefore or 16
+			end
 		end
 	end
 end
@@ -721,7 +764,7 @@ local function setNoclip(enabled)
 				end
 			end
 		end
-		noclipConn = RunService.Heartbeat:Connect(function()
+		noclipConn = bind(RunService.Heartbeat, function()
 			local char2 = localPlayer.Character
 			if not char2 then return end
 			for _, desc in ipairs(char2:GetDescendants()) do
@@ -743,7 +786,7 @@ local function setNoclip(enabled)
 	end
 end
 
-localPlayer.CharacterAdded:Connect(function()
+bind(localPlayer.CharacterAdded, function()
 	task.wait(0.4)
 	if MiscState.SpeedEnabled then
 		applyWalkSpeed()
@@ -752,7 +795,7 @@ end)
 
 local lastSellTick = 0
 task.spawn(function()
-	while true do
+	while Session.alive do
 		if AutoState.AutoSell then
 			local interval = AutoState.SellInterval or 60
 			if (tick() - lastSellTick) >= interval then
@@ -970,7 +1013,7 @@ local function makeDraggable(dragHandle, targetFrame, shouldBlock)
 		end
 	end)
 
-	UserInputService.InputChanged:Connect(function(input)
+	bind(UserInputService.InputChanged, function(input)
 		if dragging and (input == dragInput or (dragInput.UserInputType == Enum.UserInputType.MouseButton1 and input.UserInputType == Enum.UserInputType.MouseMovement)) then
 			local delta = input.Position - dragStart
 			if delta.Magnitude > 3 then
@@ -1500,19 +1543,6 @@ end
 
 minBtn.MouseButton1Click:Connect(minimizeToCircle)
 
-local keyConn = UserInputService.InputBegan:Connect(function(input, processed)
-	if processed or input.KeyCode ~= Enum.KeyCode.RightControl then
-		return
-	end
-	if isMinimizedCircle then
-		restoreFromCircle()
-	else
-		minimizeToCircle()
-	end
-end)
-screenGui.Destroying:Connect(function()
-	keyConn:Disconnect()
-end)
 circleBtn.MouseButton1Click:Connect(function()
 	if circleWasDragged() then return end
 	restoreFromCircle()
@@ -1879,7 +1909,9 @@ end
 
 local function addToggle(sectionObj, labelText, defaultVal, orderIdx, callback)
 	local state = defaultVal or false
-	local row = Instance.new("Frame")
+	local row = Instance.new("TextButton")
+	row.Text = ""
+	row.AutoButtonColor = false
 	row.LayoutOrder = orderIdx or 1
 	row.Size = UDim2.new(1, 0, 0, 32)
 	row.BackgroundColor3 = UI.Raised
@@ -1900,13 +1932,11 @@ local function addToggle(sectionObj, labelText, defaultVal, orderIdx, callback)
 	lbl.ZIndex = 8
 	lbl.Parent = row
 
-	local track = Instance.new("TextButton")
+	local track = Instance.new("Frame")
 	track.Size = UDim2.new(0, 42, 0, 20)
 	track.Position = UDim2.new(1, -52, 0.5, -10)
 	track.BackgroundColor3 = state and UI.OnBg or UI.Black
-	track.Text = ""
 	track.BorderSizePixel = 0
-	track.AutoButtonColor = false
 	track.ZIndex = 8
 	track.Parent = row
 	Instance.new("UICorner", track).CornerRadius = UDim.new(1, 0)
@@ -1936,9 +1966,12 @@ local function addToggle(sectionObj, labelText, defaultVal, orderIdx, callback)
 		end
 	end
 
-	track.MouseButton1Click:Connect(function()
+	row.MouseButton1Click:Connect(function()
 		setState(not state, true)
 	end)
+	Session.toggles[labelText] = function()
+		setState(not state, true)
+	end
 
 	if defaultVal then
 		task.defer(function()
@@ -2050,12 +2083,12 @@ local function addSlider(sectionObj, labelText, minVal, maxVal, defaultVal, incr
 			update(input.Position.X)
 		end
 	end)
-	UserInputService.InputChanged:Connect(function(input)
+	bind(UserInputService.InputChanged, function(input)
 		if activeInput and (input == activeInput or (activeInput.UserInputType == Enum.UserInputType.MouseButton1 and input.UserInputType == Enum.UserInputType.MouseMovement)) then
 			update(input.Position.X)
 		end
 	end)
-	UserInputService.InputEnded:Connect(function(input)
+	bind(UserInputService.InputEnded, function(input)
 		if activeInput and (input == activeInput or input.UserInputType == Enum.UserInputType.MouseButton1) then
 			activeInput = nil
 			if page then page.ScrollingEnabled = true end
@@ -2297,6 +2330,9 @@ end)
 addSlider(settingsSec, "Progress Speed", 100, 2000, 100, 10, 9, function(v)
 	FishingState.ProgressSpeedValue = (v / 100) + 1
 end)
+addToggle(settingsSec, "Freeze Fish", false, 12, function(v)
+	FishingState.FreezeFish = v
+end)
 addToggle(settingsSec, "Auto Equip Rod", false, 11, function(v)
 	FishingState.AutoEquip = v
 end)
@@ -2434,7 +2470,7 @@ end)
 
 do
 	local antiAfk = false
-	local idleConn = localPlayer.Idled:Connect(function()
+	local idleConn = bind(localPlayer.Idled, function()
 		if not antiAfk then return end
 		pcall(function()
 			local virtualUser = game:GetService("VirtualUser")
@@ -2526,7 +2562,7 @@ do
 		end
 		return ok and tostring(math.floor(value + 0.5)) or "--"
 	end
-	local statsConn = RunService.RenderStepped:Connect(function(dt)
+	local statsConn = bind(RunService.RenderStepped, function(dt)
 		frames += 1
 		elapsed += dt
 		if elapsed >= 0.5 then
@@ -2609,7 +2645,7 @@ do
 			isMaximized = false
 		end
 	end)
-	local moveConn = UserInputService.InputChanged:Connect(function(input)
+	local moveConn = bind(UserInputService.InputChanged, function(input)
 		if activeInput and (input == activeInput or (activeInput.UserInputType == Enum.UserInputType.MouseButton1 and input.UserInputType == Enum.UserInputType.MouseMovement)) then
 			local delta = (input.Position - startPoint) / rootScale.Scale
 			local screen = screenGui.AbsoluteSize / rootScale.Scale
@@ -2618,7 +2654,7 @@ do
 			mainWindow.Size = UDim2.fromOffset(width, height)
 		end
 	end)
-	local endConn = UserInputService.InputEnded:Connect(function(input)
+	local endConn = bind(UserInputService.InputEnded, function(input)
 		if activeInput and (input == activeInput or input.UserInputType == Enum.UserInputType.MouseButton1) then
 			activeInput = nil
 			NORMAL_SIZE = mainWindow.Size
@@ -2827,7 +2863,7 @@ do
 	end
 
 	local explained = false
-	local reelConn = playerGui.ChildAdded:Connect(function(child)
+	local reelConn = bind(playerGui.ChildAdded, function(child)
 		if child.Name ~= "reel" or explained then
 			return
 		end
@@ -2885,15 +2921,264 @@ do
 		isMaximized = false
 		tween(mainWindow, {Size = NORMAL_SIZE, Position = NORMAL_POS}, 0.25)
 	end)
-	addButton(menuSec, "Unload Script", 2, function()
-		screenGui:Destroy()
-	end)
 
 	screenGui.Destroying:Connect(function()
 		onFishHooked = nil
 		FishingState.ControlBarChangerEnabled = false
 		FishingState.ProgressSpeedEnabled = false
+		FishingState.FreezeFish = false
 	end)
 end
 
-notify(UserInputService.KeyboardEnabled and "Loaded. Right Ctrl hides the menu." or "Loaded successfully.")
+do
+	local fileName = "Zer0Hub_position_" .. tostring(game.PlaceId) .. ".json"
+	local HttpService = game:GetService("HttpService")
+	local spots = {}
+	local selected = ""
+
+	pcall(function()
+		if isfile and readfile and isfile(fileName) then
+			local data = HttpService:JSONDecode(readfile(fileName))
+			if type(data[1]) == "number" then
+				spots["Position 1"] = data
+			else
+				spots = data
+			end
+		end
+	end)
+
+	local function getRoot()
+		local character = localPlayer.Character
+		return character and character:FindFirstChild("HumanoidRootPart")
+	end
+
+	local function names()
+		local list = {}
+		for name in pairs(spots) do
+			table.insert(list, name)
+		end
+		table.sort(list)
+		return list
+	end
+
+	local function store()
+		return (pcall(function()
+			writefile(fileName, HttpService:JSONEncode(spots))
+		end))
+	end
+
+	local positionSec = createCollapsibleSection(teleportPage, "Saved Positions", 3, true)
+
+	local nameBox = Instance.new("TextBox")
+	nameBox.LayoutOrder = 1
+	nameBox.Size = UDim2.new(1, 0, 0, 34)
+	nameBox.BackgroundColor3 = UI.Raised
+	nameBox.BorderSizePixel = 0
+	nameBox.Text = ""
+	nameBox.PlaceholderText = "Type a name for this spot"
+	nameBox.PlaceholderColor3 = UI.TextDim
+	nameBox.TextColor3 = UI.White
+	nameBox.Font = Enum.Font.GothamMedium
+	nameBox.TextSize = 12
+	nameBox.ClearTextOnFocus = false
+	nameBox.ZIndex = 8
+	nameBox.Parent = positionSec.container
+	Instance.new("UICorner", nameBox).CornerRadius = UDim.new(0, 8)
+
+	local picker = nil
+
+	addButton(positionSec, "Save Current Position", 2, function()
+		local hrp = getRoot()
+		if not hrp then
+			notify("Character not ready")
+			return
+		end
+		local name = (nameBox.Text:gsub("^%s+", ""):gsub("%s+$", ""))
+		if name == "" then
+			local number = 1
+			while spots["Position " .. number] do
+				number += 1
+			end
+			name = "Position " .. number
+		end
+		spots[name] = {hrp.CFrame:GetComponents()}
+		selected = name
+		picker.SetOptions(names(), selected)
+		nameBox.Text = ""
+		notify(store() and ("Saved \"" .. name .. "\"") or ("Saved \"" .. name .. "\" until you rejoin"))
+	end)
+
+	picker = addDropdown(positionSec, "Saved Spot", names(), "", 3, function(v)
+		selected = v
+	end)
+
+	addButton(positionSec, "Teleport to Selected Spot", 4, function()
+		local hrp = getRoot()
+		if not spots[selected] then
+			notify("Select a saved spot first")
+			return
+		end
+		if not hrp then
+			notify("Character not ready")
+			return
+		end
+		hrp.Anchored = true
+		hrp.CFrame = CFrame.new(table.unpack(spots[selected]))
+		notify("Teleported to \"" .. selected .. "\"")
+		task.delay(1.5, function()
+			if hrp.Parent then
+				hrp.Anchored = false
+			end
+		end)
+	end)
+
+	addButton(positionSec, "Delete Selected Spot", 5, function()
+		if not spots[selected] then
+			notify("Select a saved spot first")
+			return
+		end
+		notify("Deleted \"" .. selected .. "\"")
+		spots[selected] = nil
+		selected = ""
+		picker.SetOptions(names(), selected)
+		store()
+	end)
+end
+
+do
+	local bindSec = createCollapsibleSection(settingsPage, "Keybinds", 4, true)
+	local rows = {}
+	local listening = nil
+	local order = 1
+
+	local function make(class, props, parent)
+		local obj = Instance.new(class)
+		for k, v in pairs(props) do obj[k] = v end
+		obj.Parent = parent
+		return obj
+	end
+
+	local function addRow(name, key, removable)
+		order += 1
+		local row = make("Frame", {LayoutOrder = order, Size = UDim2.new(1, 0, 0, 34), BackgroundColor3 = UI.Raised, BorderSizePixel = 0, ZIndex = 7}, bindSec.container)
+		make("UICorner", {CornerRadius = UDim.new(0, 8)}, row)
+		make("TextLabel", {Text = name, TextColor3 = UI.White, Font = Enum.Font.GothamMedium, TextSize = 11, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, BackgroundTransparency = 1, Position = UDim2.new(0, 10, 0, 0), Size = UDim2.new(1, -140, 1, 0), ZIndex = 8}, row)
+		local keyBtn = make("TextButton", {Text = key and key.Name or "Set key", TextColor3 = UI.White, Font = Enum.Font.GothamBold, TextSize = 10, AutoButtonColor = false, BackgroundColor3 = UI.Active, BorderSizePixel = 0, Position = UDim2.new(1, removable and -124 or -94, 0.5, -12), Size = UDim2.new(0, 86, 0, 24), ZIndex = 8}, row)
+		make("UICorner", {CornerRadius = UDim.new(0, 7)}, keyBtn)
+
+		local entry = {name = name, key = key, button = keyBtn, menu = not removable}
+		rows[name] = entry
+		keyBtn.MouseButton1Click:Connect(function()
+			if not UserInputService.KeyboardEnabled then
+				notify("Connect a keyboard to set keys")
+				return
+			end
+			if listening then
+				listening.button.Text = listening.key and listening.key.Name or "Set key"
+			end
+			listening = entry
+			keyBtn.Text = "Press a key"
+		end)
+
+		if removable then
+			local remove = make("TextButton", {Text = "X", TextColor3 = UI.Black, Font = Enum.Font.GothamBlack, TextSize = 11, AutoButtonColor = false, BackgroundColor3 = UI.White, BorderSizePixel = 0, Position = UDim2.new(1, -32, 0.5, -12), Size = UDim2.new(0, 24, 0, 24), ZIndex = 8}, row)
+			make("UICorner", {CornerRadius = UDim.new(0, 7)}, remove)
+			remove.MouseButton1Click:Connect(function()
+				if listening == entry then
+					listening = nil
+				end
+				rows[name] = nil
+				row:Destroy()
+			end)
+		end
+	end
+
+	local functionNames = {}
+	for name in pairs(Session.toggles) do
+		table.insert(functionNames, name)
+	end
+	table.sort(functionNames)
+
+	local picker
+	picker = addDropdown(bindSec, "Add Keybind", functionNames, "", 1, function(name)
+		if rows[name] then
+			notify("That keybind already exists")
+		else
+			addRow(name, nil, true)
+		end
+		picker.SetOptions(functionNames, "")
+	end)
+	addRow("Open / Close Menu", Session.menuKey, false)
+
+	bind(UserInputService.InputBegan, function(input)
+		if input.UserInputType ~= Enum.UserInputType.Keyboard then
+			return
+		end
+		local key = input.KeyCode
+		if listening then
+			if key ~= Enum.KeyCode.Escape then
+				listening.key = key
+				if listening.menu then
+					Session.menuKey = key
+				end
+			end
+			listening.button.Text = listening.key and listening.key.Name or "Set key"
+			listening = nil
+			return
+		end
+		if UserInputService:GetFocusedTextBox() then
+			return
+		end
+		if key == Session.menuKey then
+			if isMinimizedCircle then
+				restoreFromCircle()
+			else
+				minimizeToCircle()
+			end
+			return
+		end
+		for name, entry in pairs(rows) do
+			if not entry.menu and entry.key == key and Session.toggles[name] then
+				Session.toggles[name]()
+			end
+		end
+	end)
+end
+
+screenGui.Destroying:Connect(function()
+	Session.alive = false
+	for _, connection in ipairs(Session.connections) do
+		connection:Disconnect()
+	end
+	table.clear(Session.connections)
+	for _, state in ipairs({FishingState, AutoState, MiscState}) do
+		for name, value in pairs(state) do
+			if value == true and name ~= "SpeedEnabled" and name ~= "Noclip" and name ~= "FullBrightness" then
+				state[name] = false
+			end
+		end
+	end
+	pcall(setAutoAppraise, false)
+	pcall(setFullBrightness, false)
+	if MiscState.SpeedEnabled then
+		pcall(setSpeedEnabled, false)
+	end
+	if MiscState.Noclip then
+		pcall(setNoclip, false)
+	end
+	pcall(function()
+		if reelControllerModule then
+			if reelControllerModule._OldStartReel then
+				reelControllerModule.StartReel = reelControllerModule._OldStartReel
+			end
+			if reelControllerModule._OldNew then
+				reelControllerModule.new = reelControllerModule._OldNew
+			end
+		end
+	end)
+	pcall(function()
+		game:GetService("GuiService").SelectedObject = nil
+	end)
+end)
+
+notify(UserInputService.KeyboardEnabled and "Loaded. Right Shift hides the menu." or "Loaded successfully.")
