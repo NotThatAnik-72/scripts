@@ -1140,8 +1140,8 @@ notify = function(message)
 end
 
 local SIDEBAR_WIDTH = 132
-local NORMAL_SIZE = UDim2.new(0, 468, 0, 304)
-local NORMAL_POS = UDim2.new(0.5, -234, 0.5, -152)
+local NORMAL_SIZE = UDim2.new(0, 468, 0, 344)
+local NORMAL_POS = UDim2.new(0.5, -234, 0.5, -172)
 local MAX_SIZE = UDim2.new(0, 580, 0, 400)
 local MAX_POS = UDim2.new(0.5, -290, 0.5, -200)
 local CIRCLE_SIZE = UDim2.new(0, 38, 0, 38)
@@ -1641,6 +1641,10 @@ local function addTabIcon(tabBtn, tabLabel, tabName)
 		shape(8, 6, 9, 9, 0, true, true)
 		shape(8, 6, 3, 3, 0, true)
 		shape(8, 14, 4, 4, 45)
+	elseif tabName == "Farm" then
+		shape(8, 11, 2, 9, 0, true)
+		shape(5, 6, 7, 4, 35, true)
+		shape(11, 4, 7, 4, -35, true)
 	elseif tabName == "Settings" then
 		shape(8, 8, 9, 9, 0, true, true)
 		shape(8, 1.5, 3, 3)
@@ -2292,6 +2296,7 @@ local autoPage = createTab("Auto", 2)
 local teleportPage = createTab("Teleport", 3)
 local miscPage = createTab("Misc", 4)
 local settingsPage = createTab("Settings", 5)
+local farmPage = createTab("Farm", 6)
 
 local fishSec = createCollapsibleSection(fishingPage, "Auto Fishing", 1, true)
 addToggle(fishSec, "Auto Fish", false, 1, function(v)
@@ -2668,7 +2673,7 @@ do
 			local delta = (input.Position - startPoint) / rootScale.Scale
 			local screen = screenGui.AbsoluteSize / rootScale.Scale
 			local width = math.clamp(startSize.X.Offset + delta.X, 400, math.max(400, screen.X - 10))
-			local height = math.clamp(startSize.Y.Offset + delta.Y, 300, math.max(300, screen.Y - 10))
+			local height = math.clamp(startSize.Y.Offset + delta.Y, 340, math.max(340, screen.Y - 10))
 			mainWindow.Size = UDim2.fromOffset(width, height)
 		end
 	end)
@@ -2821,6 +2826,101 @@ do
 	screenGui.Destroying:Connect(function()
 		setBoost(false)
 	end)
+end
+
+do
+	local function make(class, props, parent)
+		local obj = Instance.new(class)
+		for k, v in pairs(props) do obj[k] = v end
+		obj.Parent = parent
+		return obj
+	end
+
+	local island = {}
+	local enabled = true
+	local owner = nil
+	local onSkip = nil
+	local version = 0
+
+	local frame = make("Frame", {Name = "Island", AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 52), Size = UDim2.new(0, 40, 0, 12), BackgroundColor3 = UI.Black, BorderSizePixel = 0, ClipsDescendants = true, Visible = false, ZIndex = 90}, root)
+	make("UICorner", {CornerRadius = UDim.new(0, 25)}, frame)
+	local stroke = make("UIStroke", {Color = Color3.new(1, 1, 1), Thickness = 1.5}, frame)
+	local glow = make("UIGradient", {Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, UI.LineBright),
+		ColorSequenceKeypoint.new(0.5, UI.White),
+		ColorSequenceKeypoint.new(1, UI.LineBright),
+	})}, stroke)
+	TweenService:Create(glow, TweenInfo.new(3, Enum.EasingStyle.Linear, Enum.EasingDirection.InOut, -1), {Rotation = 360}):Play()
+
+	local dot = make("Frame", {Position = UDim2.new(0, 16, 0, 21), Size = UDim2.new(0, 8, 0, 8), BackgroundColor3 = Color3.fromRGB(90, 230, 130), BorderSizePixel = 0, ZIndex = 91}, frame)
+	make("UICorner", {CornerRadius = UDim.new(1, 0)}, dot)
+	TweenService:Create(dot, TweenInfo.new(0.8, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), {BackgroundTransparency = 0.75}):Play()
+
+	local title = make("TextLabel", {Position = UDim2.new(0, 34, 0, 6), Size = UDim2.new(1, -100, 0, 14), BackgroundTransparency = 1, Font = Enum.Font.GothamBold, TextSize = 11, TextColor3 = UI.White, TextXAlignment = Enum.TextXAlignment.Left, Text = "", ZIndex = 91}, frame)
+	local detail = make("TextLabel", {Position = UDim2.new(0, 34, 0, 21), Size = UDim2.new(1, -100, 0, 24), BackgroundTransparency = 1, Font = Enum.Font.Gotham, TextSize = 10, TextColor3 = UI.TextSoft, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top, TextWrapped = true, TextTruncate = Enum.TextTruncate.AtEnd, Text = "", ZIndex = 91}, frame)
+	local skipBtn = make("TextButton", {AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -10, 0, 25), Size = UDim2.new(0, 50, 0, 28), BackgroundColor3 = UI.White, BorderSizePixel = 0, AutoButtonColor = false, Font = Enum.Font.GothamBold, TextSize = 11, TextColor3 = UI.Black, Text = "Skip", ZIndex = 92}, frame)
+	make("UICorner", {CornerRadius = UDim.new(1, 0)}, skipBtn)
+	skipBtn.MouseButton1Click:Connect(function()
+		if onSkip then
+			onSkip()
+		end
+	end)
+
+	local function open()
+		if not (enabled and owner) then
+			return
+		end
+		version += 1
+		frame.Visible = true
+		tween(frame, {Size = UDim2.new(0, 320, 0, 50)}, 0.45, Enum.EasingStyle.Back)
+	end
+
+	local function close()
+		version += 1
+		local current = version
+		tween(frame, {Size = UDim2.new(0, 40, 0, 12)}, 0.25)
+		task.delay(0.26, function()
+			if current == version then
+				frame.Visible = false
+			end
+		end)
+	end
+
+	island.begin = function(name, heading, skipAction, label)
+		skipBtn.Text = label or "Skip"
+		owner = name
+		onSkip = skipAction
+		title.Text = heading
+		detail.Text = "Starting..."
+		open()
+	end
+	island.status = function(name, text)
+		if owner == name then
+			detail.Text = text
+		end
+	end
+	island.finish = function(name)
+		if owner ~= name then
+			return
+		end
+		onSkip = nil
+		local current = version
+		task.delay(2.5, function()
+			if owner == name and onSkip == nil and current == version then
+				owner = nil
+				close()
+			end
+		end)
+	end
+	island.setEnabled = function(value)
+		enabled = value
+		if value then
+			open()
+		else
+			close()
+		end
+	end
+	Session.island = island
 end
 
 do
@@ -2999,10 +3099,15 @@ do
 		setVisible(leftSidebar, "Stats", v)
 	end))
 
+	local showIsland = load("island", true)
+	addToggle(lookSec, "Dynamic Island", showIsland, 4, setting("island", showIsland, function(v)
+		Session.island.setEnabled(v)
+	end))
+
 	local menuSec = createCollapsibleSection(settingsPage, "Menu", 3)
 	addButton(menuSec, "Reset Size and Position", 1, function()
-		NORMAL_SIZE = UDim2.new(0, 468, 0, 304)
-		NORMAL_POS = UDim2.new(0.5, -234, 0.5, -152)
+		NORMAL_SIZE = UDim2.new(0, 468, 0, 344)
+		NORMAL_POS = UDim2.new(0.5, -234, 0.5, -172)
 		isMaximized = false
 		tween(mainWindow, {Size = NORMAL_SIZE, Position = NORMAL_POS}, 0.25)
 	end)
@@ -3128,6 +3233,607 @@ do
 		picker.SetOptions(names(), selected)
 		store()
 	end)
+end
+
+do
+	local section = createCollapsibleSection(farmPage, "Heaven's Rod", 1, true)
+	local HttpService = game:GetService("HttpService")
+	local fileName = "Zer0Hub_heaven.json"
+	local done = {}
+	local run = 0
+	local skip = false
+	local totemBoughtRun = nil
+	local pickaxeBoughtRun = nil
+	local status = nil
+	local setToggle = nil
+
+	pcall(function()
+		if isfile and readfile and isfile(fileName) then
+			done = HttpService:JSONDecode(readfile(fileName))
+		end
+	end)
+
+	local function mark(key)
+		done[key] = true
+		pcall(function()
+			writefile(fileName, HttpService:JSONEncode(done))
+		end)
+	end
+
+	local function say(message)
+		if status then
+			status.Text = message
+		end
+		Session.island.status("heaven", message)
+	end
+
+	local function findTool(...)
+		for _, place in ipairs({localPlayer:FindFirstChildOfClass("Backpack"), localPlayer.Character}) do
+			for _, tool in ipairs(place and place:GetChildren() or {}) do
+				if tool:IsA("Tool") then
+					local name = string.lower(tool.Name)
+					local all = true
+					for _, word in ipairs({...}) do
+						if not string.find(name, word, 1, true) then
+							all = false
+							break
+						end
+					end
+					if all then
+						return tool
+					end
+				end
+			end
+		end
+		return nil
+	end
+
+	local function equip(tool)
+		local humanoid = localPlayer.Character and localPlayer.Character:FindFirstChildOfClass("Humanoid")
+		if humanoid and tool then
+			pcall(function()
+				humanoid:EquipTool(tool)
+			end)
+			task.wait(0.5)
+		end
+	end
+
+	local function goTo(position)
+		local hrp = localPlayer.Character and localPlayer.Character:FindFirstChild("HumanoidRootPart")
+		if not hrp then
+			return false
+		end
+		hrp.Anchored = true
+		hrp.CFrame = CFrame.new(position + Vector3.new(0, 3, 0))
+		task.wait(2.5)
+		if hrp.Parent then
+			hrp.Anchored = false
+		end
+		return true
+	end
+
+	local function interact(position, radius)
+		local best, bestDistance = nil, radius or 30
+		for _, object in ipairs(workspace:GetDescendants()) do
+			if object:IsA("ProximityPrompt") or object:IsA("ClickDetector") then
+				local holder = object.Parent
+				local at = nil
+				if holder:IsA("BasePart") then
+					at = holder.Position
+				elseif holder:IsA("Attachment") then
+					at = holder.WorldPosition
+				elseif holder:IsA("Model") then
+					at = holder:GetPivot().Position
+				end
+				if at and (at - position).Magnitude < bestDistance then
+					best, bestDistance = object, (at - position).Magnitude
+				end
+			end
+		end
+		if not best then
+			return false
+		end
+		local ok = pcall(function()
+			if best:IsA("ProximityPrompt") then
+				firePromptFast(best)
+			else
+				fireclickdetector(best)
+			end
+		end)
+		task.wait(1)
+		return ok
+	end
+
+	local function isShown(object)
+		while object and object ~= playerGui do
+			if object:IsA("GuiObject") and not object.Visible then
+				return false
+			end
+			if object:IsA("ScreenGui") and not object.Enabled then
+				return false
+			end
+			object = object.Parent
+		end
+		return true
+	end
+
+	local function labelOf(button)
+		local text = button:IsA("TextButton") and button.ContentText or ""
+		for _, child in ipairs(button:GetDescendants()) do
+			if child:IsA("TextLabel") then
+				text ..= " " .. child.ContentText
+			end
+		end
+		return string.lower(text)
+	end
+
+	local function visibleButtons()
+		local list = {}
+		for _, object in ipairs(playerGui:GetDescendants()) do
+			if object:IsA("GuiButton") and not object:IsDescendantOf(screenGui) and isShown(object) then
+				list[object] = labelOf(object)
+			end
+		end
+		return list
+	end
+
+	local function press(button)
+		if firesignal then
+			pcall(firesignal, button.MouseButton1Click)
+		elseif getconnections then
+			pcall(function()
+				for _, connection in ipairs(getconnections(button.MouseButton1Click)) do
+					connection:Fire()
+				end
+			end)
+		elseif VirtualInputManager then
+			pcall(function()
+				local inset = game:GetService("GuiService"):GetGuiInset()
+				local center = button.AbsolutePosition + button.AbsoluteSize / 2 + inset
+				VirtualInputManager:SendMouseButtonEvent(center.X, center.Y, 0, true, game, 0)
+				task.wait()
+				VirtualInputManager:SendMouseButtonEvent(center.X, center.Y, 0, false, game, 0)
+			end)
+		end
+	end
+
+	local function talk(position, words)
+		local before = visibleButtons()
+		if not interact(position) then
+			return
+		end
+		for _ = 1, 5 do
+			task.wait(0.8)
+			local choice, rank = nil, math.huge
+			for button, text in pairs(visibleButtons()) do
+				local blocked = string.find(text, "robux", 1, true) or string.find(text, "never", 1, true) or string.find(text, "cancel", 1, true) or string.find(text, "%f[%a]no%f[%A]")
+				if before[button] ~= text and not blocked then
+					for index, word in ipairs(words) do
+						if index < rank and string.find(text, word) then
+							choice, rank = button, index
+						end
+					end
+				end
+			end
+			if not choice then
+				return
+			end
+			press(choice)
+		end
+	end
+
+	local function waitFor(token, message, check)
+		skip = false
+		say(message .. "...")
+		notify(message)
+		while Session.alive and token == run and not skip do
+			local ok, found = pcall(check)
+			if ok and found then
+				return true
+			end
+			task.wait(3)
+		end
+		return skip and token == run
+	end
+
+	local buttons = {
+		{"Moosewood", Vector3.new(400, 135, 265)},
+		{"Ancient Isle", Vector3.new(5506, 147, -315)},
+		{"Snowcap", Vector3.new(2930, 281, 2594)},
+		{"Roslit Bay", Vector3.new(-1715, 149, 737)},
+		{"Forsaken Shores", Vector3.new(-2566, 181, 1353)},
+	}
+	local hikerSpot = Vector3.new(19920, 1140, 5350)
+
+	local function crystal(token, key, colour, position, hint, attempt)
+		if done[key] or findTool(colour, "crystal") then
+			mark(key)
+			return true
+		end
+		say("Getting the " .. colour .. " crystal...")
+		goTo(position)
+		local function try()
+			if findTool(colour, "crystal") then
+				return true
+			end
+			local hrp = localPlayer.Character and localPlayer.Character:FindFirstChild("HumanoidRootPart")
+			if hrp and (hrp.Position - position).Magnitude > 40 then
+				goTo(position)
+			end
+			attempt()
+			return findTool(colour, "crystal") ~= nil
+		end
+		if try() or waitFor(token, hint, try) then
+			mark(key)
+			return true
+		end
+		return false
+	end
+
+	local function farm(token)
+		local function active()
+			return Session.alive and token == run
+		end
+		if findTool("heaven", "rod") then
+			say("You already own the Heaven's Rod")
+			return true
+		end
+
+		for _, button in ipairs(buttons) do
+			if not active() then
+				return false
+			end
+			local key = "button " .. button[1]
+			if not done[key] then
+				say("Pressing the " .. button[1] .. " button...")
+				local pressed = false
+				for _ = 1, 3 do
+					goTo(button[2])
+					if interact(button[2]) then
+						pressed = true
+						break
+					end
+				end
+				if pressed or waitFor(token, "Retrying the " .. button[1] .. " button", function()
+					goTo(button[2])
+					return interact(button[2], 45)
+				end) then
+					mark(key)
+				end
+			end
+		end
+
+		if not active() or not crystal(token, "blue", "blue", Vector3.new(20125, 211, 5449), "Blue crystal: a Pickaxe is needed", function()
+			local tool = findTool("pickaxe")
+			if not tool and pickaxeBoughtRun ~= token then
+				pickaxeBoughtRun = token
+				notify("Buying a Pickaxe")
+				pcall(function()
+					ReplicatedStorage.events.purchase:FireServer("Pickaxe", "Item", nil, 1)
+				end)
+				task.wait(3)
+				tool = findTool("pickaxe")
+			end
+			if tool then
+				equip(tool)
+				for _ = 1, 8 do
+					tool:Activate()
+					task.wait(0.6)
+				end
+			end
+			interact(Vector3.new(20125, 211, 5449))
+		end) then
+			return false
+		end
+
+		if not active() or not crystal(token, "green", "green", Vector3.new(19873, 448, 5556), "Getting the Green crystal from the shadowy figure", function()
+			talk(Vector3.new(19873, 448, 5556), {"crystal", "yes", "sure", "okay", "accept", "continue"})
+		end) then
+			return false
+		end
+
+		if not active() or not crystal(token, "yellow", "yellow", Vector3.new(19498, 335, 5553), "Yellow crystal: waiting for an avalanche", function()
+			if not interact(Vector3.new(19498, 335, 5553)) then
+				local totem = findTool("avalanche", "totem")
+				if not totem and not done.totemUsed and totemBoughtRun ~= token then
+					totemBoughtRun = token
+					say("Buying an Avalanche Totem...")
+					notify("Buying an Avalanche Totem")
+					pcall(function()
+						ReplicatedStorage.events.purchase:FireServer("Avalanche Totem", "Item", nil, 1)
+					end)
+					task.wait(3)
+					totem = findTool("avalanche", "totem")
+					if not totem then
+						notify("Totem not received. Check your C$")
+					end
+				end
+				if totem and not done.totemUsed then
+					done.totemUsed = true
+					equip(totem)
+					totem:Activate()
+					task.wait(8)
+				end
+			end
+		end) then
+			return false
+		end
+		done.totemUsed = nil
+
+		if not active() or not crystal(token, "red", "red", hikerSpot, "Buying the Red crystal for 250,000 C$", function()
+			talk(hikerSpot, {"250", "pay", "buy", "crystal", "yes", "sure"})
+		end) then
+			return false
+		end
+
+		if not done.placed then
+			say("Placing crystals at the altar...")
+			goTo(hikerSpot)
+			for _, colour in ipairs({"blue", "green", "yellow", "red"}) do
+				if not active() then
+					return false
+				end
+				equip(findTool(colour, "crystal"))
+				interact(hikerSpot, 60)
+			end
+			task.wait(2)
+			local left = findTool("energy", "crystal")
+			if left and not waitFor(token, "Placing the remaining crystals", function()
+				goTo(hikerSpot)
+				for _, colour in ipairs({"blue", "green", "yellow", "red"}) do
+					local tool = findTool(colour, "crystal")
+					if tool then
+						equip(tool)
+						talk(hikerSpot, {"place", "insert", "yes"})
+						interact(hikerSpot, 60)
+					end
+				end
+				return findTool("energy", "crystal") == nil
+			end) then
+				return false
+			end
+			mark("placed")
+		end
+
+		if not active() then
+			return false
+		end
+		say("Buying the Heaven's Rod...")
+		notify("Buying the Heaven's Rod")
+		goTo(Vector3.new(19986, 906, 5453))
+		pcall(function()
+			ReplicatedStorage.events.purchase:FireServer("Heaven's Rod", "Rod", nil, 1)
+		end)
+		task.wait(3)
+		local rod = findTool("heaven", "rod")
+		if rod then
+			equip(rod)
+			say("Heaven's Rod is yours")
+			return true
+		end
+		say("Purchase not confirmed. Check your level, C$ and rods, or buy it at the vault")
+		return false
+	end
+
+	Session.stopHeaven = function()
+		run += 1
+		say("Stopped")
+		Session.island.finish("heaven")
+		setToggle(false)
+	end
+	setToggle = addToggle(section, "Auto Heaven's Rod", false, 1, function(enabled)
+		run += 1
+		if not enabled then
+			say("Stopped")
+			Session.island.finish("heaven")
+			return
+		end
+		local token = run
+		if Session.stopMoney then
+			Session.stopMoney()
+		end
+		Session.island.begin("heaven", "Heaven's Rod", function()
+			skip = true
+		end)
+		task.spawn(function()
+			local ok, result = pcall(farm, token)
+			if not ok then
+				warn(result)
+				say("Stopped by an error. Check /console")
+			end
+			if token == run then
+				Session.island.finish("heaven")
+				setToggle(false)
+				run += 1
+			end
+		end)
+	end)
+
+	status = Instance.new("TextLabel")
+	status.LayoutOrder = 2
+	status.Size = UDim2.new(1, 0, 0, 44)
+	status.BackgroundColor3 = UI.Raised
+	status.BorderSizePixel = 0
+	status.Text = "Needs Level 220 and about 1,050,000 C$"
+	status.TextColor3 = UI.TextSoft
+	status.Font = Enum.Font.GothamMedium
+	status.TextSize = 11
+	status.TextWrapped = true
+	status.ZIndex = 8
+	status.Parent = section.container
+	Instance.new("UICorner", status).CornerRadius = UDim.new(0, 8)
+
+	addButton(section, "Skip Step", 3, function()
+		skip = true
+	end)
+	addButton(section, "Reset Saved Progress", 4, function()
+		done = {}
+		pcall(function()
+			writefile(fileName, "{}")
+		end)
+		say("Progress reset")
+		notify("Heaven's Rod progress reset")
+	end)
+end
+
+do
+	local section = createCollapsibleSection(farmPage, "Other Farming", 2, true)
+	local moneyRods = {
+		"Halibut Harpoon", "Black Fairy", "Olympian Godbreaker", "Tryhard Rod", "Crowbar",
+		"Ruinous Oath", "Fabulous Rod", "Verdant Oath", "Ethereal Prism Rod",
+		"Blooming Splendor Rod", "Requiem Rod",
+	}
+	local run = 0
+	local before = nil
+	local status = nil
+	local setToggle = nil
+
+	local function say(message)
+		if status then
+			status.Text = message
+		end
+		Session.island.status("money", message)
+	end
+
+	local function ownedRods()
+		local owned = {}
+		pcall(function()
+			local list = playerGui.hud.safezone.equipment.rods.scroll.safezone
+			for _, child in ipairs(list:GetChildren()) do
+				local stats = child:FindFirstChild("stats")
+				if stats then
+					local luck = stats:FindFirstChild("Luck")
+					local lure = stats:FindFirstChild("LureSpeed")
+					local score = (tonumber(luck and string.match(luck.Text, "%d+")) or 0) * 1.5
+					owned[child.Name] = score + (tonumber(lure and string.match(lure.Text, "%d+")) or 0)
+				end
+			end
+		end)
+		return owned
+	end
+
+	local function bestRod()
+		local owned = ownedRods()
+		for _, name in ipairs(moneyRods) do
+			if owned[name] then
+				return name
+			end
+		end
+		local best, score = nil, -1
+		for name, value in pairs(owned) do
+			if value > score then
+				best, score = name, value
+			end
+		end
+		return best
+	end
+
+	local function equipBest(name)
+		local held = getEquippedRod()
+		if not name then
+			equipRod()
+		elseif not held or held.Name ~= name then
+			pcall(function()
+				ReplicatedStorage.packages.Net["RF/Rod/Equip"]:InvokeServer(name)
+			end)
+			task.wait(1)
+			if not getEquippedRod() then
+				equipRod()
+			end
+		end
+	end
+
+	local function stop()
+		run += 1
+		if before then
+			FishingState.AutoFishing = before.fishing
+			FishingState.AutoCast = before.cast
+			FishingState.AutoShake = before.shake
+			FishingState.AutoReel = before.reel
+			AutoState.AutoSell = before.sell
+			before = nil
+			say("Stopped")
+			Session.island.finish("money")
+		end
+	end
+
+	local function farm(token)
+		local spot = Locations["Living Garden"]
+		local rod = bestRod()
+		local started = os.clock()
+		while Session.alive and token == run do
+			local hrp = localPlayer.Character and localPlayer.Character:FindFirstChild("HumanoidRootPart")
+			if hrp then
+				if (hrp.Position - spot.Position).Magnitude > 25 then
+					FishingState.AutoFishing = false
+					say("Going to the Living Garden...")
+					hrp.Anchored = true
+					hrp.CFrame = spot
+					task.wait(3)
+					if hrp.Parent then
+						hrp.Anchored = false
+					end
+				elseif token == run then
+					if not playerGui:FindFirstChild("reel") then
+						equipBest(rod)
+					end
+					if token == run then
+						FishingState.AutoFishing = true
+						local seconds = math.floor(os.clock() - started)
+						say(string.format("%s  |  %02d:%02d", rod or "Current rod", math.floor(seconds / 60), seconds % 60))
+					end
+				end
+			end
+			task.wait(1)
+		end
+	end
+
+	Session.stopMoney = function()
+		if before then
+			stop()
+			setToggle(false)
+		end
+	end
+	setToggle = addToggle(section, "Auto Money Farm", false, 1, function(enabled)
+		if not enabled then
+			stop()
+			return
+		end
+		if Session.stopHeaven then
+			Session.stopHeaven()
+		end
+		before = before or {
+			fishing = FishingState.AutoFishing,
+			cast = FishingState.AutoCast,
+			shake = FishingState.AutoShake,
+			reel = FishingState.AutoReel,
+			sell = AutoState.AutoSell,
+		}
+		FishingState.AutoCast = true
+		FishingState.AutoShake = true
+		FishingState.AutoReel = true
+		AutoState.AutoSell = true
+		run += 1
+		Session.island.begin("money", "Money Farm", function()
+			lastSellTick = 0
+			notify("Selling now")
+		end, "Sell")
+		task.spawn(farm, run)
+	end)
+
+	status = Instance.new("TextLabel")
+	status.LayoutOrder = 2
+	status.Size = UDim2.new(1, 0, 0, 44)
+	status.BackgroundColor3 = UI.Raised
+	status.BorderSizePixel = 0
+	status.Text = "Sells your fish. Favourite any you want to keep"
+	status.TextColor3 = UI.TextSoft
+	status.Font = Enum.Font.GothamMedium
+	status.TextSize = 11
+	status.TextWrapped = true
+	status.ZIndex = 8
+	status.Parent = section.container
+	Instance.new("UICorner", status).CornerRadius = UDim.new(0, 8)
 end
 
 do
