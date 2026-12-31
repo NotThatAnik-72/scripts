@@ -404,7 +404,7 @@ local function equipRod()
 	local rod = nil
 	for _, tool in ipairs(backpack:GetChildren()) do
 		if tool:IsA("Tool") then
-			if tool:FindFirstChild("events") and tool.events:FindFirstChild("castAsync") then
+			if tool:FindFirstChild("events") then
 				rod = tool
 				break
 			elseif not rod and string.find(tool.Name, "Rod$") then
@@ -3757,46 +3757,82 @@ do
 		Session.island.status("money", message)
 	end
 
-	local function bestRod()
+	local function ownedRods()
 		local owned = {}
 		pcall(function()
 			for _, child in ipairs(playerGui.hud.safezone.equipment.rods.scroll.safezone:GetChildren()) do
-				if child:IsA("GuiObject") then
+				if child:FindFirstChild("stats") then
 					table.insert(owned, child.Name)
 				end
 			end
 		end)
-		for _, place in ipairs({localPlayer:FindFirstChildOfClass("Backpack"), localPlayer.Character}) do
-			for _, tool in ipairs(place and place:GetChildren() or {}) do
-				if tool:IsA("Tool") then
-					table.insert(owned, tool.Name)
-				end
+		return owned
+	end
+
+	local function holding(name)
+		local character = localPlayer.Character
+		local tool = character and character:FindFirstChildOfClass("Tool")
+		return tool ~= nil and tool.Name == name
+	end
+
+	local function tryRod(name)
+		if holding(name) then
+			return true
+		end
+		local character = localPlayer.Character
+		local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+		if not humanoid then
+			return false
+		end
+		pcall(function()
+			humanoid:UnequipTools()
+			ReplicatedStorage.packages.Net["RF/Rod/Equip"]:InvokeServer(name)
+		end)
+		for _ = 1, 8 do
+			task.wait(0.3)
+			local backpack = localPlayer:FindFirstChildOfClass("Backpack")
+			local tool = backpack and backpack:FindFirstChild(name)
+			if tool and tool:IsA("Tool") then
+				pcall(function()
+					humanoid:EquipTool(tool)
+				end)
+				task.wait(0.3)
+			end
+			if holding(name) then
+				return true
 			end
 		end
+		return false
+	end
+
+	local function pickRod()
+		local owned = ownedRods()
 		for _, wanted in ipairs(moneyRods) do
+			local target = nil
 			for _, name in ipairs(owned) do
 				if string.find(string.lower(name), string.lower(wanted), 1, true) then
-					return name
+					target = name
+					break
 				end
 			end
+			if #owned == 0 then
+				target = wanted
+			end
+			if target and tryRod(target) then
+				return target
+			end
 		end
+		equipRod()
 		return nil
 	end
 
 	local function equipBest(name)
-		local held = getEquippedRod()
-		if not name then
-			if not held then
-				equipRod()
+		if name then
+			if not holding(name) then
+				tryRod(name)
 			end
-		elseif not held or held.Name ~= name then
-			pcall(function()
-				ReplicatedStorage.packages.Net["RF/Rod/Equip"]:InvokeServer(name)
-			end)
-			task.wait(1)
-			if not getEquippedRod() then
-				equipRod()
-			end
+		elseif not getEquippedRod() then
+			equipRod()
 		end
 	end
 
@@ -3873,7 +3909,8 @@ do
 
 	local function farm(token)
 		local spot = Locations["Living Garden"]
-		local rod = bestRod()
+		local rod = nil
+		local picked = false
 		if not equipMask() then
 			notify("Gas Mask not equipped. Put it on yourself")
 		end
@@ -3889,7 +3926,7 @@ do
 					if humanoid then
 						humanoid:UnequipTools()
 					end
-					rod = bestRod()
+					picked = false
 				end
 				if stuck or (hrp.Position - spot.Position).Magnitude > 25 then
 					FishingState.AutoFishing = false
@@ -3902,6 +3939,11 @@ do
 					end
 				elseif token == run then
 					if not playerGui:FindFirstChild("reel") then
+						if not picked then
+							picked = true
+							rod = pickRod()
+							notify(rod and ("Using " .. rod) or "No money rod found. Using your rod")
+						end
 						equipBest(rod)
 					end
 					if token == run then
