@@ -1141,8 +1141,8 @@ notify = function(message)
 end
 
 local SIDEBAR_WIDTH = 132
-local NORMAL_SIZE = UDim2.new(0, 468, 0, 344)
-local NORMAL_POS = UDim2.new(0.5, -234, 0.5, -172)
+local NORMAL_SIZE = UDim2.new(0, 468, 0, 384)
+local NORMAL_POS = UDim2.new(0.5, -234, 0.5, -192)
 local MAX_SIZE = UDim2.new(0, 580, 0, 400)
 local MAX_POS = UDim2.new(0.5, -290, 0.5, -200)
 local CIRCLE_SIZE = UDim2.new(0, 38, 0, 38)
@@ -1642,6 +1642,9 @@ local function addTabIcon(tabBtn, tabLabel, tabName)
 		shape(8, 6, 9, 9, 0, true, true)
 		shape(8, 6, 3, 3, 0, true)
 		shape(8, 14, 4, 4, 45)
+	elseif tabName == "Shop" then
+		shape(8, 10, 12, 9, 0, false, true)
+		shape(8, 5, 6, 6, 0, true, true)
 	elseif tabName == "Farm" then
 		shape(8, 11, 2, 9, 0, true)
 		shape(5, 6, 7, 4, 35, true)
@@ -2298,6 +2301,7 @@ local teleportPage = createTab("Teleport", 3)
 local miscPage = createTab("Misc", 4)
 local settingsPage = createTab("Settings", 5)
 local farmPage = createTab("Farm", 6)
+local shopPage = createTab("Shop", 7)
 
 local fishSec = createCollapsibleSection(fishingPage, "Auto Fishing", 1, true)
 addToggle(fishSec, "Auto Fish", false, 1, function(v)
@@ -2674,7 +2678,7 @@ do
 			local delta = (input.Position - startPoint) / rootScale.Scale
 			local screen = screenGui.AbsoluteSize / rootScale.Scale
 			local width = math.clamp(startSize.X.Offset + delta.X, 400, math.max(400, screen.X - 10))
-			local height = math.clamp(startSize.Y.Offset + delta.Y, 340, math.max(340, screen.Y - 10))
+			local height = math.clamp(startSize.Y.Offset + delta.Y, 384, math.max(384, screen.Y - 10))
 			mainWindow.Size = UDim2.fromOffset(width, height)
 		end
 	end)
@@ -3176,8 +3180,8 @@ do
 
 	local menuSec = createCollapsibleSection(settingsPage, "Menu", 3)
 	addButton(menuSec, "Reset Size and Position", 1, function()
-		NORMAL_SIZE = UDim2.new(0, 468, 0, 344)
-		NORMAL_POS = UDim2.new(0.5, -234, 0.5, -172)
+		NORMAL_SIZE = UDim2.new(0, 468, 0, 384)
+		NORMAL_POS = UDim2.new(0.5, -234, 0.5, -192)
 		isMaximized = false
 		tween(mainWindow, {Size = NORMAL_SIZE, Position = NORMAL_POS}, 0.25)
 	end)
@@ -3987,6 +3991,345 @@ do
 		task.spawn(farm, run)
 	end)
 
+end
+
+do
+	local rodList = {
+		"Decayed Rod", "Plaguereaver", "Bloomspire", "Verdant Oath", "Toxinburst Rod", "Gardenkeeper Rod",
+		"Sweet-Stinger", "Apollo's Sunshot", "Bellona's Waraxe", "Olympian Godbreaker", "Poseidon's Lance",
+		"Zeus's Thundermaul",
+	}
+	pcall(function()
+		for _, child in ipairs(ReplicatedStorage.shared.modules.RodSkins:GetChildren()) do
+			if string.find(child.Name, "Rod") and not table.find(rodList, child.Name) then
+				table.insert(rodList, child.Name)
+			end
+		end
+	end)
+	table.sort(rodList)
+	local itemList = {
+		"1000-Year-Old Wood", "Abyssal Tonic", "Advanced Diving Gear", "Advanced Glider", "Advanced Oxygen Tank",
+		"All Season Potion", "Alpaca Plushie", "Amulet", "Ancient Thread", "Angler's Glove",
+		"Astronomical Fretboard", "Atomic Nuke", "Aurora Totem", "Avalanche Totem", "Back Fins", "Bag Of Presents",
+		"Ban Hammer", "Barbed Spearhead", "Basic Diving Gear", "Basic Oxygen Tank", "Bat Glider", "Beach Ball",
+		"Beginner Oxygen Tank", "Blazed Handle", "Blizzard Totem", "Bloop Whistle", "Blue Frightful Skull",
+		"Blue Moon Totem", "Boombox", "Bunch Of Balloons", "Bunker Key", "Cake", "Candle Of Compassion",
+		"Candy Bucket", "Celestial Waders", "Cepo's Fragment", "Chocolate Milk", "Christmas Music Box",
+		"Clearcast Totem", "Cliff Keystone", "Colossal Dragon Hunt Totem", "Conception Conch", "Consumable XP",
+		"Coral Crab Cage", "Cosmetic Egg", "Crab Cage", "Crossbow Arrow", "Crossbow Base", "Crossbow Bow",
+		"Cryogenic Crystal", "Cuddly Cat", "Cupid's Core", "Cupid's Handle", "Cupid's Promise", "Cupid's Wings",
+		"Cursed Egg", "Cursed Nuke", "Cursed Storm Totem", "Dance Potion", "Dead Man's Tentacle",
+		"Dead Man's Treasure", "Dead Man's Wood", "Developer Boots", "Dreamer's Amulet", "Drill",
+		"Dripstone Collapse Totem", "Dusky Thread", "Eclipse Totem", "Eldran's Amulet Fragment", "Elf Hat",
+		"Elite Glider", "Elite Token", "Essence of Starfrost", "Essence of Winter", "Eternal Fuel",
+		"Ethereal Glass", "Everfrost Key", "Evil Sigil", "Faberge Egg", "Fillionaire", "Firework", "Fish Radar",
+		"Flippers", "Fossil Keystone", "Frightful Mirror", "Frightful Pool Totem", "Frost Moon Totem",
+		"Frostbreaker", "Gas Mask", "GPS", "Ghost Elixir", "Glider", "GlimmerSuit Boots", "Glimmerfin Suit Lvl 1",
+		"Glimmerfin Suit Lvl 2", "Glimmerfin Suit Lvl 3", "Glitched Potion", "Glyph Rune", "Golden Crab Cage",
+		"Golden Egg Trophy Bobber", "Gravity Coil", "Green Frightful Skull", "Halloween Roped",
+		"Halloween Sparkler", "Handwritten Note", "Hang Glider", "Haunted Candle", "Heart Of Zeus",
+		"Heartbreak Cake", "Holiday Ham", "Hot Chocolate", "Hourglass Hull", "Hourglass Lantern", "Hyperbike",
+		"Ice Cream", "Ice Crystal", "Intermediate Oxygen Tank", "Jack's Treads", "Jingle Wings",
+		"Kareth's Amulet Fragment", "Keepers Torch", "Kraken Egg", "Kraken Egg Premium", "Kraken Hunt Totem",
+		"Lava Crystal", "Lightblox Jar", "Lightning Keystone", "Lobster Roll", "Love Nuke", "Lucid Reel",
+		"Luck Potion", "Lunar Lander", "Lunar Thread", "Lure Speed Potion", "Maelira's Amulet Fragment",
+		"Magic Conch", "Magic Mirror", "Magic Thread", "Magnifying Glass", "Megalodon Egg",
+		"Megalodon Egg Premium", "Megalodon Hunt Totem", "Megalodon Mask", "Mermaid's Favor", "Metal Panels",
+		"Meteor Shard", "Meteor Totem", "Moneybag", "Moonwalk Dance Potion", "Mossy Core", "Mr. Bones",
+		"Murky Thread", "Mushroom Keystone", "Mutation Totem", "Mystic Mirror", "Mythical Essence",
+		"New Years Firework", "New Years Firework Rocket", "Nuke", "Orange Frightful Skull", "Orca Egg",
+		"Orca Egg Premium", "Penny's Love Letter", "Physpax Gun", "Pickaxe", "Pink Blossom", "Pizza", "Pogo Stick",
+		"Poisonous Spearhead", "Portable Photobooth", "Poseidon Wrath Totem", "Purple Frightful Skull",
+		"Race the Sunset", "Radio (Legacy)", "Rainbow Totem", "Red Blossom", "Red Frightful Skull",
+		"Regeneration Coil", "Regular Token", "Reinforced Crab Cage", "Relic Crab Cage", "Requiem Core",
+		"Requis Essence", "Ribbon", "Ro-torcycle", "Rokko's Fragment", "Sand Of Time", "Scoria Armor",
+		"Scylla Hunt Totem", "Scylla Mask", "Sea 1 Conch", "Sea Traveler Note", "Semi-Speed Coil",
+		"Shard of Embers", "Shard of Nebulas", "Shard of Roots", "Shard of Tides", "Shard of Time",
+		"Shark Whistle", "Shiny Totem", "Shop Key", "Shrimp Slinger", "Side Fins", "Silver Egg Trophy Bobber",
+		"Skin Crate", "Skipper Seal", "Skull Keystone", "Slateskin Potion", "Smokescreen Totem",
+		"Snowflake Keystone", "Snowshoes", "Snowy Gravity Coil", "Someone's Present", "Sparkling Totem",
+		"Spike Rune", "Sporey's Soup", "Starfall Totem", "Stocking", "Strong Steampunk Glove", "Submarine Top",
+		"Sun Keystone", "Sundial Totem", "Sunstone Present", "Super Flippers", "Sweet Picnic Glider",
+		"Sythra's Amulet Fragment", "Sythra's Wick", "TNT", "Tasty Turkey Leg", "Teddy Bear", "Tempest Totem",
+		"Temple Eye", "Thalass Essence", "The Accessory With Every P", "The Cut Gem", "The Rough Geode",
+		"Tide Essence", "Tidebreaker", "Tidemourner Head", "Tilli's Fragment", "Timeless Threading", "Toxic Core",
+		"Toxic Rune", "Translator", "Traveler's Whistle", "Treasure Map", "Turtle Keystone", "Twilight Pegs",
+		"Ugly Sweater", "Varn's Amulet Fragment", "Velocity Coil", "Vimble's Fragment", "Vine Line", "Vine Rune",
+		"Voided Glove", "Volcano Keystone", "Water Bubble", "Water Rune", "Weather Matrix", "Whale Egg",
+		"Whale Egg Premium", "Whirlpool Flush", "White Blossom", "Windows", "Windset Totem", "Winter Boots",
+		"Winter Cloak", "Winter Gloves", "Wisp", "Witches Brew", "Witches Ingredient", "Wixie's Fragment",
+		"Wrapping Paper", "Zeus Storm Totem", "Toxinburst Handle", "Toxinburst Line", "Toxinburst Shaft",
+		"Bellona Sword", "Bloodied Aegis Shard", "Cracked Aegis Shard", "Legionnaire's Aegis Shard",
+		"Shattered Aegis Shard", "Sunken Aegis Shard", "Royal Helmet",
+	}
+	local totemList = {
+		"Aurora Totem", "Avalanche Totem", "Blizzard Totem", "Bloom Totem", "Blue Moon Totem", "Clearcast Totem",
+		"Colossal Dragon Hunt Totem", "Cursed Storm Totem", "Dripstone Collapse Totem", "Eclipse Totem",
+		"Frightful Pool Totem", "Frost Moon Totem", "Kraken Hunt Totem", "Megalodon Hunt Totem", "Meteor Totem",
+		"Mutation Totem", "Poseidon Wrath Totem", "Rainbow Totem", "Scylla Hunt Totem", "Shiny Totem",
+		"Smokescreen Totem", "Sparkling Totem", "Starfall Totem", "Sundial Totem", "Tempest Totem",
+		"Windset Totem", "Zeus Storm Totem",
+	}
+	local baitList = {
+		"Common Crate", "Tropical Bait Crate", "Carbon Crate", "Bait Crate", "Quality Bait Crate",
+		"Coral Geode", "Volcanic Geode", "Obsidian-Bone", "Golden Shrimp Bait", "Whale Bait",
+		"Festival Bait Crate",
+	}
+	local realBait = {["Obsidian-Bone"] = true, ["Golden Shrimp Bait"] = true, ["Whale Bait"] = true}
+
+	local function textRow(section, placeholder, order, callback)
+		local box = Instance.new("TextBox")
+		box.LayoutOrder = order
+		box.Size = UDim2.new(1, 0, 0, 34)
+		box.BackgroundColor3 = UI.Raised
+		box.BorderSizePixel = 0
+		box.Text = ""
+		box.PlaceholderText = placeholder
+		box.PlaceholderColor3 = UI.TextDim
+		box.TextColor3 = UI.White
+		box.Font = Enum.Font.GothamMedium
+		box.TextSize = 12
+		box.ClearTextOnFocus = false
+		box.ZIndex = 8
+		box.Parent = section.container
+		Instance.new("UICorner", box).CornerRadius = UDim.new(0, 8)
+		box:GetPropertyChangedSignal("Text"):Connect(function()
+			callback(box.Text)
+		end)
+		return box
+	end
+
+	local function amountOf(text)
+		return math.clamp(math.floor(tonumber(text) or 1), 1, 100000)
+	end
+
+	local function buy(name, category, amount, chunk)
+		if name == "" then
+			notify("Select something first")
+			return
+		end
+		task.spawn(function()
+			local ok = pcall(function()
+				local left = amount
+				while left > 0 and Session.alive do
+					local now = math.min(left, chunk)
+					ReplicatedStorage.events.purchase:FireServer(name, category, nil, now)
+					left -= now
+					task.wait(0.1)
+				end
+			end)
+			notify(ok and ("Purchase sent: " .. amount .. "x " .. name) or "Purchase failed")
+		end)
+	end
+
+	local rodSec = createCollapsibleSection(shopPage, "Rod Shop", 1, true)
+	local rod = ""
+	addDropdown(rodSec, "Select Rod", rodList, "", 1, function(v)
+		rod = v
+	end)
+	addButton(rodSec, "Buy Selected Rod", 2, function()
+		buy(rod, "Rod", 1, 1)
+	end)
+
+	local baitSec = createCollapsibleSection(shopPage, "Bait Shop", 2)
+	local bait, baitAmount = "", 1
+	addDropdown(baitSec, "Select Bait", baitList, "", 1, function(v)
+		bait = v
+	end)
+	textRow(baitSec, "Amount (default 1)", 2, function(text)
+		baitAmount = amountOf(text)
+	end)
+	addButton(baitSec, "Buy Selected Bait", 3, function()
+		buy(bait, realBait[bait] and "Bait" or "Fish", baitAmount, 1000)
+	end)
+
+	local itemSec = createCollapsibleSection(shopPage, "Item Shop", 3)
+	local item, custom, itemAmount = "", "", 1
+	addDropdown(itemSec, "Select Item", itemList, "", 1, function(v)
+		item = v
+	end)
+	textRow(itemSec, "Custom item name (optional)", 2, function(text)
+		custom = text
+	end)
+	textRow(itemSec, "Amount (default 1)", 3, function(text)
+		itemAmount = amountOf(text)
+	end)
+	addButton(itemSec, "Buy Selected Item", 4, function()
+		buy(custom ~= "" and custom or item, "Item", itemAmount, 50)
+	end)
+
+	local totemSec = createCollapsibleSection(shopPage, "Totem Shop", 4)
+	local totem, totemAmount = "", 1
+	addDropdown(totemSec, "Select Totem", totemList, "", 1, function(v)
+		totem = v
+	end)
+	textRow(totemSec, "Amount (default 1)", 2, function(text)
+		totemAmount = amountOf(text)
+	end)
+	addButton(totemSec, "Buy Selected Totem", 3, function()
+		buy(totem, "Item", totemAmount, 50)
+	end)
+
+	local boosts = {
+		["Luck Boost"] = {dialog = 9, key = "LuckMerlin"},
+		["XP Boost"] = {dialog = 7, key = "XpMultiplyMerlin"},
+		["Lure Boost"] = {dialog = 10, key = "LureMerlin"},
+		["Twisted Relic"] = {dialog = 11},
+	}
+	local chosen = {}
+	local busy = false
+	local autoBuy = false
+	local stack = false
+	local loopId = 0
+
+	local function boostHours(key)
+		local hours = 0
+		pcall(function()
+			for _, child in ipairs(playerGui.hud.safezone.statuses:GetChildren()) do
+				if string.find(child.Name, key, 1, true) then
+					local h, m, sec = string.match(child.timer.Text, "(%d+):(%d+):(%d+)")
+					if h then
+						hours = tonumber(h) + tonumber(m) / 60 + tonumber(sec) / 3600
+					end
+				end
+			end
+		end)
+		return hours
+	end
+
+	local function visitMerlin(action)
+		if busy then
+			return
+		end
+		local character = localPlayer.Character
+		local hrp = character and character:FindFirstChild("HumanoidRootPart")
+		local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+		if not hrp or not humanoid then
+			notify("Character not ready")
+			return
+		end
+		busy = true
+		local fishing = FishingState.AutoFishing
+		FishingState.AutoFishing = false
+		local back = hrp.CFrame
+		local ok = pcall(function()
+			humanoid:UnequipTools()
+			task.wait(0.5)
+			hrp.CFrame = CFrame.new(-954.5, 222.19, -986.11)
+			task.wait(1)
+			local merlin = workspace.world.npcs:WaitForChild("Merlin", 10)
+			firePromptFast(merlin:FindFirstChildWhichIsA("ProximityPrompt", true))
+			task.wait(0.8)
+			action(ReplicatedStorage.packages.Net["RF/DialogInteract"])
+		end)
+		if hrp.Parent then
+			hrp.Anchored = true
+			hrp.CFrame = back
+			task.wait(1)
+			hrp.Anchored = false
+		end
+		equipRod()
+		if Session.alive then
+			FishingState.AutoFishing = fishing
+		end
+		busy = false
+		if not ok then
+			notify("Could not reach Merlin")
+		end
+	end
+
+	local function buyBoosts()
+		if next(chosen) == nil then
+			notify("Select Merlin items first")
+			return
+		end
+		visitMerlin(function(remote)
+			for name in pairs(chosen) do
+				local boost = boosts[name]
+				local times = 1
+				if stack and boost.key then
+					times = math.max(0, math.ceil((8 - boostHours(boost.key)) / 0.5))
+				end
+				for _ = 1, times do
+					remote:InvokeServer(boost.dialog, 1)
+					task.wait(0.2)
+				end
+			end
+			notify("Merlin purchase sent")
+		end)
+	end
+
+	local function needsBoost()
+		for name in pairs(chosen) do
+			local key = boosts[name].key
+			if key and boostHours(key) <= (stack and 7.5 or 0) then
+				return true
+			end
+		end
+		return false
+	end
+
+	local merlinSec = createCollapsibleSection(shopPage, "Merlin", 5)
+	local packs = {["1x"] = 1, ["2x"] = 2, ["5x"] = 3, ["10x"] = 4, ["25x"] = 5, ["50x"] = 6}
+	local pack, relicAmount = 1, 1
+	addDropdown(merlinSec, "Purchase Option", {"1x", "2x", "5x", "10x", "25x", "50x"}, "1x", 1, function(v)
+		pack = packs[v] or 1
+	end)
+	textRow(merlinSec, "Relic purchase amount (default 1)", 2, function(text)
+		relicAmount = math.min(amountOf(text), 200)
+	end)
+	addButton(merlinSec, "Buy Relic", 3, function()
+		task.spawn(visitMerlin, function(remote)
+			for _ = 1, relicAmount do
+				if not Session.alive then
+					break
+				end
+				remote:InvokeServer(3, pack)
+				task.wait(0.15)
+			end
+			notify("Relic purchase sent")
+		end)
+	end)
+	addDropdown(merlinSec, "Merlin Items", {"Luck Boost", "XP Boost", "Lure Boost", "Twisted Relic"}, {}, 4, function(v)
+		chosen = table.clone(v)
+	end)
+	addToggle(merlinSec, "Auto Purchase Merlin", false, 5, function(v)
+		autoBuy = v
+		loopId += 1
+		if not v then
+			return
+		end
+		local mine = loopId
+		task.spawn(function()
+			buyBoosts()
+			while Session.alive and autoBuy and mine == loopId do
+				task.wait(10)
+				if autoBuy and mine == loopId and needsBoost() then
+					buyBoosts()
+					task.wait(20)
+				end
+			end
+		end)
+	end)
+	addToggle(merlinSec, "Stack Boost (up to 8h)", false, 6, function(v)
+		stack = v
+	end)
+
+	local function windowButton(section, label, frameName, order)
+		addButton(section, label, order, function()
+			local ok = pcall(function()
+				local frame = playerGui.hud.safezone[frameName]
+				frame.Visible = not frame.Visible
+			end)
+			if not ok then
+				notify("That shop window was not found")
+			end
+		end)
+	end
+	local windowSec = createCollapsibleSection(shopPage, "Shop Windows", 6)
+	windowButton(windowSec, "Open / Close Boat Shop", "shipwright", 1)
+	windowButton(windowSec, "Open / Close Black Market", "BlackMarket", 2)
+	windowButton(windowSec, "Open / Close Daily Shop", "DailyShop", 3)
 end
 
 do
