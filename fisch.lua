@@ -471,6 +471,7 @@ local function reportFish(...)
 	for i = 1, select("#", ...) do
 		local ok, fish = pcall(findFish, (select(i, ...)), 1)
 		if ok and fish then
+			Session.lastCatch = os.clock()
 			lastHooked = {name = fish.Name, mutation = fish.Mutation, shiny = fish.Shiny, sparkling = fish.Sparkling}
 			if onFishHooked then
 				task.spawn(onFishHooked, lastHooked)
@@ -2842,29 +2843,48 @@ do
 	local onSkip = nil
 	local version = 0
 
-	local frame = make("Frame", {Name = "Island", AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 52), Size = UDim2.new(0, 40, 0, 12), BackgroundColor3 = UI.Black, BorderSizePixel = 0, ClipsDescendants = true, Visible = false, ZIndex = 90}, root)
-	make("UICorner", {CornerRadius = UDim.new(0, 25)}, frame)
-	local stroke = make("UIStroke", {Color = Color3.new(1, 1, 1), Thickness = 1.5}, frame)
-	local glow = make("UIGradient", {Color = ColorSequence.new({
-		ColorSequenceKeypoint.new(0, UI.LineBright),
-		ColorSequenceKeypoint.new(0.5, UI.White),
-		ColorSequenceKeypoint.new(1, UI.LineBright),
-	})}, stroke)
-	TweenService:Create(glow, TweenInfo.new(3, Enum.EasingStyle.Linear, Enum.EasingDirection.InOut, -1), {Rotation = 360}):Play()
+	local expanded = false
+	local stamp = 0
+	local started = 0
 
-	local dot = make("Frame", {Position = UDim2.new(0, 16, 0, 21), Size = UDim2.new(0, 8, 0, 8), BackgroundColor3 = Color3.fromRGB(90, 230, 130), BorderSizePixel = 0, ZIndex = 91}, frame)
+	local frame = make("TextButton", {Name = "Island", Text = "", AutoButtonColor = false, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 6), Size = UDim2.new(0, 36, 0, 36), BackgroundColor3 = Color3.new(0, 0, 0), BorderSizePixel = 0, ClipsDescendants = true, Visible = false, ZIndex = 90}, root)
+	make("UICorner", {CornerRadius = UDim.new(0, 18)}, frame)
+	local saved = Session.saved.islandPos
+	if type(saved) == "table" then
+		frame.Position = UDim2.new(0.5, saved[1], 0, saved[2])
+	end
+
+	local dot = make("Frame", {Position = UDim2.new(0, 15, 0, 14), Size = UDim2.new(0, 8, 0, 8), BackgroundColor3 = Color3.fromRGB(48, 209, 88), BorderSizePixel = 0, ZIndex = 91}, frame)
 	make("UICorner", {CornerRadius = UDim.new(1, 0)}, dot)
-	TweenService:Create(dot, TweenInfo.new(0.8, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), {BackgroundTransparency = 0.75}):Play()
+	TweenService:Create(dot, TweenInfo.new(0.9, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), {BackgroundTransparency = 0.6}):Play()
 
-	local title = make("TextLabel", {Position = UDim2.new(0, 34, 0, 6), Size = UDim2.new(1, -100, 0, 14), BackgroundTransparency = 1, Font = Enum.Font.GothamBold, TextSize = 11, TextColor3 = UI.White, TextXAlignment = Enum.TextXAlignment.Left, Text = "", ZIndex = 91}, frame)
-	local detail = make("TextLabel", {Position = UDim2.new(0, 34, 0, 21), Size = UDim2.new(1, -100, 0, 24), BackgroundTransparency = 1, Font = Enum.Font.Gotham, TextSize = 10, TextColor3 = UI.TextSoft, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top, TextWrapped = true, TextTruncate = Enum.TextTruncate.AtEnd, Text = "", ZIndex = 91}, frame)
-	local skipBtn = make("TextButton", {AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -10, 0, 25), Size = UDim2.new(0, 50, 0, 28), BackgroundColor3 = UI.White, BorderSizePixel = 0, AutoButtonColor = false, Font = Enum.Font.GothamBold, TextSize = 11, TextColor3 = UI.Black, Text = "Skip", ZIndex = 92}, frame)
-	make("UICorner", {CornerRadius = UDim.new(1, 0)}, skipBtn)
-	skipBtn.MouseButton1Click:Connect(function()
-		if onSkip then
-			onSkip()
-		end
-	end)
+	local title = make("TextLabel", {Position = UDim2.new(0, 32, 0, 0), Size = UDim2.new(1, -112, 0, 36), BackgroundTransparency = 1, Font = Enum.Font.GothamBold, TextSize = 12, TextColor3 = Color3.new(1, 1, 1), TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, Text = "", ZIndex = 91}, frame)
+	local clock = make("TextLabel", {AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -38, 0, 0), Size = UDim2.new(0, 44, 0, 36), BackgroundTransparency = 1, Font = Enum.Font.GothamMedium, TextSize = 11, TextColor3 = UI.TextSoft, TextXAlignment = Enum.TextXAlignment.Right, Text = "00:00", ZIndex = 91}, frame)
+
+	for i = 0, 3 do
+		local bar = make("Frame", {AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(1, -30 + i * 5, 0, 18), Size = UDim2.new(0, 3, 0, 4), BackgroundColor3 = Color3.fromRGB(48, 209, 88), BorderSizePixel = 0, ZIndex = 91}, frame)
+		make("UICorner", {CornerRadius = UDim.new(1, 0)}, bar)
+		TweenService:Create(bar, TweenInfo.new(0.35 + i * 0.09, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), {Size = UDim2.new(0, 3, 0, 14 - (i % 2) * 4)}):Play()
+	end
+
+	local detail = make("TextLabel", {Position = UDim2.new(0, 18, 0, 42), Size = UDim2.new(1, -36, 0, 34), BackgroundTransparency = 1, Font = Enum.Font.Gotham, TextSize = 11, TextColor3 = UI.TextSoft, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Center, TextWrapped = true, TextTruncate = Enum.TextTruncate.AtEnd, Text = "", ZIndex = 91}, frame)
+	local function shape()
+		local size = expanded and UDim2.new(0, 340, 0, 86) or UDim2.new(0, 220, 0, 36)
+		tween(frame, {Size = size}, 0.4, Enum.EasingStyle.Back)
+	end
+
+	local function expand(seconds)
+		stamp += 1
+		local current = stamp
+		expanded = true
+		shape()
+		task.delay(seconds, function()
+			if current == stamp and expanded then
+				expanded = false
+				shape()
+			end
+		end)
+	end
 
 	local function open()
 		if not (enabled and owner) then
@@ -2872,13 +2892,15 @@ do
 		end
 		version += 1
 		frame.Visible = true
-		tween(frame, {Size = UDim2.new(0, 320, 0, 50)}, 0.45, Enum.EasingStyle.Back)
+		expand(5)
 	end
 
 	local function close()
 		version += 1
+		stamp += 1
 		local current = version
-		tween(frame, {Size = UDim2.new(0, 40, 0, 12)}, 0.25)
+		expanded = false
+		tween(frame, {Size = UDim2.new(0, 36, 0, 36)}, 0.25)
 		task.delay(0.26, function()
 			if current == version then
 				frame.Visible = false
@@ -2886,10 +2908,58 @@ do
 		end)
 	end
 
-	island.begin = function(name, heading, skipAction, label)
-		skipBtn.Text = label or "Skip"
+	local dragInput, dragStart, startPos, moved = nil, nil, nil, false
+	frame.InputBegan:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+			dragInput, dragStart, startPos, moved = input, input.Position, frame.Position, false
+		end
+	end)
+	bind(UserInputService.InputChanged, function(input)
+		if dragInput and (input == dragInput or (dragInput.UserInputType == Enum.UserInputType.MouseButton1 and input.UserInputType == Enum.UserInputType.MouseMovement)) then
+			local delta = input.Position - dragStart
+			if delta.Magnitude > 6 then
+				moved = true
+			end
+			if moved then
+				local scale = rootScale.Scale
+				local screen = screenGui.AbsoluteSize / scale
+				local x = math.clamp(startPos.X.Offset + delta.X / scale, -screen.X / 2 + 60, screen.X / 2 - 60)
+				local y = math.clamp(startPos.Y.Offset + delta.Y / scale, 0, screen.Y - 50)
+				frame.Position = UDim2.new(0.5, x, 0, y)
+			end
+		end
+	end)
+	bind(UserInputService.InputEnded, function(input)
+		if not dragInput or not (input == dragInput or input.UserInputType == Enum.UserInputType.MouseButton1) then
+			return
+		end
+		dragInput = nil
+		if moved then
+			Session.saved.islandPos = {frame.Position.X.Offset, frame.Position.Y.Offset}
+			Session.save()
+		elseif expanded then
+			stamp += 1
+			expanded = false
+			shape()
+		else
+			expand(8)
+		end
+	end)
+
+	task.spawn(function()
+		while Session.alive do
+			if owner and onSkip ~= false then
+				local seconds = math.floor(os.clock() - started)
+				clock.Text = string.format("%02d:%02d", math.floor(seconds / 60), seconds % 60)
+			end
+			task.wait(1)
+		end
+	end)
+
+	island.begin = function(name, heading, skipAction)
 		owner = name
 		onSkip = skipAction
+		started = os.clock()
 		title.Text = heading
 		detail.Text = "Starting..."
 		open()
@@ -2906,7 +2976,7 @@ do
 		onSkip = nil
 		local current = version
 		task.delay(2.5, function()
-			if owner == name and onSkip == nil and current == version then
+			if owner == name and current == version then
 				owner = nil
 				close()
 			end
@@ -3242,6 +3312,8 @@ do
 	local done = {}
 	local run = 0
 	local skip = false
+	local skippedAny = false
+	local STUCK_LIMIT = 30 * 60
 	local totemBoughtRun = nil
 	local pickaxeBoughtRun = nil
 	local status = nil
@@ -3255,6 +3327,10 @@ do
 
 	local function mark(key)
 		done[key] = true
+		if skip then
+			skip = false
+			return
+		end
 		pcall(function()
 			writefile(fileName, HttpService:JSONEncode(done))
 		end)
@@ -3426,7 +3502,14 @@ do
 		skip = false
 		say(message .. "...")
 		notify(message)
+		local deadline = os.clock() + STUCK_LIMIT
 		while Session.alive and token == run and not skip do
+			if os.clock() >= deadline then
+				skip = true
+				skippedAny = true
+				notify("Stuck for 30 minutes. Skipping for now")
+				break
+			end
 			local ok, found = pcall(check)
 			if ok and found then
 				return true
@@ -3566,6 +3649,11 @@ do
 			return false
 		end
 
+		if skippedAny then
+			say("Going back to the skipped steps")
+			return "again"
+		end
+
 		if not done.placed then
 			say("Placing crystals at the altar...")
 			goTo(hikerSpot)
@@ -3632,11 +3720,14 @@ do
 		if Session.stopMoney then
 			Session.stopMoney()
 		end
-		Session.island.begin("heaven", "Heaven's Rod", function()
-			skip = true
-		end)
+		Session.island.begin("heaven", "Heaven's Rod")
 		task.spawn(function()
-			local ok, result = pcall(farm, token)
+			local ok, result
+			repeat
+				skippedAny = false
+				ok, result = pcall(farm, token)
+				task.wait(1)
+			until not ok or result ~= "again" or token ~= run or not Session.alive
 			if not ok then
 				warn(result)
 				say("Stopped by an error. Check /console")
@@ -3649,40 +3740,11 @@ do
 		end)
 	end)
 
-	status = Instance.new("TextLabel")
-	status.LayoutOrder = 2
-	status.Size = UDim2.new(1, 0, 0, 44)
-	status.BackgroundColor3 = UI.Raised
-	status.BorderSizePixel = 0
-	status.Text = "Needs Level 220 and about 1,050,000 C$"
-	status.TextColor3 = UI.TextSoft
-	status.Font = Enum.Font.GothamMedium
-	status.TextSize = 11
-	status.TextWrapped = true
-	status.ZIndex = 8
-	status.Parent = section.container
-	Instance.new("UICorner", status).CornerRadius = UDim.new(0, 8)
-
-	addButton(section, "Skip Step", 3, function()
-		skip = true
-	end)
-	addButton(section, "Reset Saved Progress", 4, function()
-		done = {}
-		pcall(function()
-			writefile(fileName, "{}")
-		end)
-		say("Progress reset")
-		notify("Heaven's Rod progress reset")
-	end)
 end
 
 do
 	local section = createCollapsibleSection(farmPage, "Other Farming", 2, true)
-	local moneyRods = {
-		"Halibut Harpoon", "Black Fairy", "Olympian Godbreaker", "Tryhard Rod", "Crowbar",
-		"Ruinous Oath", "Fabulous Rod", "Verdant Oath", "Ethereal Prism Rod",
-		"Blooming Splendor Rod", "Requiem Rod",
-	}
+	local moneyRods = {"Halibut Harpoon", "Black Fairy", "Olympian Godbreaker", "Remembrance", "Oppressor"}
 	local run = 0
 	local before = nil
 	local status = nil
@@ -3695,43 +3757,38 @@ do
 		Session.island.status("money", message)
 	end
 
-	local function ownedRods()
+	local function bestRod()
 		local owned = {}
 		pcall(function()
-			local list = playerGui.hud.safezone.equipment.rods.scroll.safezone
-			for _, child in ipairs(list:GetChildren()) do
-				local stats = child:FindFirstChild("stats")
-				if stats then
-					local luck = stats:FindFirstChild("Luck")
-					local lure = stats:FindFirstChild("LureSpeed")
-					local score = (tonumber(luck and string.match(luck.Text, "%d+")) or 0) * 1.5
-					owned[child.Name] = score + (tonumber(lure and string.match(lure.Text, "%d+")) or 0)
+			for _, child in ipairs(playerGui.hud.safezone.equipment.rods.scroll.safezone:GetChildren()) do
+				if child:IsA("GuiObject") then
+					table.insert(owned, child.Name)
 				end
 			end
 		end)
-		return owned
-	end
-
-	local function bestRod()
-		local owned = ownedRods()
-		for _, name in ipairs(moneyRods) do
-			if owned[name] then
-				return name
+		for _, place in ipairs({localPlayer:FindFirstChildOfClass("Backpack"), localPlayer.Character}) do
+			for _, tool in ipairs(place and place:GetChildren() or {}) do
+				if tool:IsA("Tool") then
+					table.insert(owned, tool.Name)
+				end
 			end
 		end
-		local best, score = nil, -1
-		for name, value in pairs(owned) do
-			if value > score then
-				best, score = name, value
+		for _, wanted in ipairs(moneyRods) do
+			for _, name in ipairs(owned) do
+				if string.find(string.lower(name), string.lower(wanted), 1, true) then
+					return name
+				end
 			end
 		end
-		return best
+		return nil
 	end
 
 	local function equipBest(name)
 		local held = getEquippedRod()
 		if not name then
-			equipRod()
+			if not held then
+				equipRod()
+			end
 		elseif not held or held.Name ~= name then
 			pcall(function()
 				ReplicatedStorage.packages.Net["RF/Rod/Equip"]:InvokeServer(name)
@@ -3741,6 +3798,63 @@ do
 				equipRod()
 			end
 		end
+	end
+
+	local function wearingMask()
+		local character = localPlayer.Character
+		if not character then
+			return false
+		end
+		for _, child in ipairs(character:GetDescendants()) do
+			if not child:IsA("Tool") and string.find(string.lower(child.Name), "gas ?mask") then
+				return true
+			end
+		end
+		return false
+	end
+
+	local function equipMask()
+		if wearingMask() then
+			return true
+		end
+		for _, place in ipairs({localPlayer:FindFirstChildOfClass("Backpack"), localPlayer.Character}) do
+			for _, tool in ipairs(place and place:GetChildren() or {}) do
+				if tool:IsA("Tool") and string.find(string.lower(tool.Name), "gas ?mask") then
+					local humanoid = localPlayer.Character and localPlayer.Character:FindFirstChildOfClass("Humanoid")
+					if humanoid then
+						pcall(function()
+							humanoid:EquipTool(tool)
+							task.wait(0.4)
+							tool:Activate()
+							task.wait(0.8)
+						end)
+						return true
+					end
+				end
+			end
+		end
+		local pressed = false
+		pcall(function()
+			for _, object in ipairs(playerGui.hud.safezone.equipment:GetDescendants()) do
+				if object:IsA("GuiObject") and string.find(string.lower(object.Name), "gas ?mask") then
+					for _, button in ipairs(object:GetDescendants()) do
+						if button:IsA("TextButton") and string.lower(button.Text) == "equip" then
+							if firesignal then
+								firesignal(button.MouseButton1Click)
+								pressed = true
+							elseif getconnections then
+								for _, connection in ipairs(getconnections(button.MouseButton1Click)) do
+									connection:Fire()
+									pressed = true
+								end
+							end
+							return
+						end
+					end
+				end
+			end
+		end)
+		return pressed
 	end
 
 	local function stop()
@@ -3760,11 +3874,24 @@ do
 	local function farm(token)
 		local spot = Locations["Living Garden"]
 		local rod = bestRod()
-		local started = os.clock()
+		if not equipMask() then
+			notify("Gas Mask not equipped. Put it on yourself")
+		end
+		local since = os.clock()
 		while Session.alive and token == run do
 			local hrp = localPlayer.Character and localPlayer.Character:FindFirstChild("HumanoidRootPart")
 			if hrp then
-				if (hrp.Position - spot.Position).Magnitude > 25 then
+				local stuck = os.clock() - math.max(since, Session.lastCatch or 0) >= 30 * 60
+				if stuck then
+					since = os.clock()
+					notify("No fish for 30 minutes. Restarting the farm")
+					local humanoid = localPlayer.Character:FindFirstChildOfClass("Humanoid")
+					if humanoid then
+						humanoid:UnequipTools()
+					end
+					rod = bestRod()
+				end
+				if stuck or (hrp.Position - spot.Position).Magnitude > 25 then
 					FishingState.AutoFishing = false
 					say("Going to the Living Garden...")
 					hrp.Anchored = true
@@ -3779,8 +3906,8 @@ do
 					end
 					if token == run then
 						FishingState.AutoFishing = true
-						local seconds = math.floor(os.clock() - started)
-						say(string.format("%s  |  %02d:%02d", rod or "Current rod", math.floor(seconds / 60), seconds % 60))
+						local held = getEquippedRod()
+						say("Fishing with " .. (held and held.Name or rod or "your rod") .. ". Fish are kept")
 					end
 				end
 			end
@@ -3812,28 +3939,12 @@ do
 		FishingState.AutoCast = true
 		FishingState.AutoShake = true
 		FishingState.AutoReel = true
-		AutoState.AutoSell = true
+		AutoState.AutoSell = false
 		run += 1
-		Session.island.begin("money", "Money Farm", function()
-			lastSellTick = 0
-			notify("Selling now")
-		end, "Sell")
+		Session.island.begin("money", "Money Farm")
 		task.spawn(farm, run)
 	end)
 
-	status = Instance.new("TextLabel")
-	status.LayoutOrder = 2
-	status.Size = UDim2.new(1, 0, 0, 44)
-	status.BackgroundColor3 = UI.Raised
-	status.BorderSizePixel = 0
-	status.Text = "Sells your fish. Favourite any you want to keep"
-	status.TextColor3 = UI.TextSoft
-	status.Font = Enum.Font.GothamMedium
-	status.TextSize = 11
-	status.TextWrapped = true
-	status.ZIndex = 8
-	status.Parent = section.container
-	Instance.new("UICorner", status).CornerRadius = UDim.new(0, 8)
 end
 
 do
