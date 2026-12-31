@@ -472,7 +472,8 @@ local function reportFish(...)
 		local ok, fish = pcall(findFish, (select(i, ...)), 1)
 		if ok and fish then
 			Session.lastCatch = os.clock()
-			lastHooked = {name = fish.Name, mutation = fish.Mutation, shiny = fish.Shiny, sparkling = fish.Sparkling}
+			lastHooked = {name = fish.Name, mutation = fish.Mutation, shiny = fish.Shiny, sparkling = fish.Sparkling, weight = fish.Weight}
+			Session.pending = {fish = lastHooked, time = os.clock()}
 			if onFishHooked then
 				task.spawn(onFishHooked, lastHooked)
 			end
@@ -2297,11 +2298,11 @@ end
 
 local fishingPage = createTab("Fishing", 1)
 local autoPage = createTab("Auto", 2)
-local teleportPage = createTab("Teleport", 3)
-local miscPage = createTab("Misc", 4)
-local settingsPage = createTab("Settings", 5)
-local farmPage = createTab("Farm", 6)
-local shopPage = createTab("Shop", 7)
+local teleportPage = createTab("Teleport", 4)
+local miscPage = createTab("Misc", 3)
+local settingsPage = createTab("Settings", 7)
+local farmPage = createTab("Farm", 5)
+local shopPage = createTab("Shop", 6)
 
 local fishSec = createCollapsibleSection(fishingPage, "Auto Fishing", 1, true)
 addToggle(fishSec, "Auto Fish", false, 1, function(v)
@@ -2872,8 +2873,25 @@ do
 	end
 
 	local detail = make("TextLabel", {Position = UDim2.new(0, 18, 0, 42), Size = UDim2.new(1, -36, 0, 34), BackgroundTransparency = 1, Font = Enum.Font.Gotham, TextSize = 11, TextColor3 = UI.TextSoft, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Center, TextWrapped = true, TextTruncate = Enum.TextTruncate.AtEnd, Text = "", ZIndex = 91}, frame)
+	local earning = make("TextLabel", {Position = UDim2.new(0, 18, 0, 78), Size = UDim2.new(1, -36, 0, 26), BackgroundTransparency = 1, Font = Enum.Font.GothamBold, TextSize = 15, TextColor3 = Color3.fromRGB(48, 209, 88), TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, Text = "", Visible = false, ZIndex = 91}, frame)
+	local counter = make("NumberValue", {Value = 0}, frame)
+	local caught = 0
+	local priced = true
+
+	local function commas(number)
+		local text = tostring(math.floor(number + 0.5))
+		local result = text:reverse():gsub("(%d%d%d)", "%1,"):reverse()
+		return (result:gsub("^,", ""))
+	end
+
+	local function drawEarning()
+		local amount = priced and ("C$ " .. commas(counter.Value)) or "not available"
+		earning.Text = "Estimated earning: " .. amount .. "  |  " .. caught .. " fish"
+	end
+	counter.Changed:Connect(drawEarning)
+
 	local function shape()
-		local size = expanded and UDim2.new(0, 340, 0, 86) or UDim2.new(0, 220, 0, 36)
+		local size = expanded and UDim2.new(0, 340, 0, earning.Visible and 112 or 86) or UDim2.new(0, 220, 0, 36)
 		tween(frame, {Size = size}, 0.4, Enum.EasingStyle.Back)
 	end
 
@@ -2966,7 +2984,25 @@ do
 		started = os.clock()
 		title.Text = heading
 		detail.Text = "Starting..."
+		earning.Visible = false
 		open()
+	end
+	island.earning = function(name, total, count, known)
+		if owner ~= name then
+			return
+		end
+		caught = count
+		priced = known
+		if not earning.Visible then
+			earning.Visible = true
+			counter.Value = total
+			if expanded then
+				shape()
+			end
+		else
+			tween(counter, {Value = total}, 0.6)
+		end
+		drawEarning()
 	end
 	island.status = function(name, text)
 		if owner == name then
@@ -3761,6 +3797,101 @@ do
 		Session.island.status("money", message)
 	end
 
+	local earned, caught, priced = 0, 0, true
+	local fishData, mutationData = nil, nil
+
+	local function library(name)
+		local ok, result = pcall(function()
+			return require(ReplicatedStorage.shared.modules.library[name])
+		end)
+		return (ok and type(result) == "table") and result or {}
+	end
+
+	local warnedAverage = false
+
+	local function valueOf(fish, announcedKg)
+		fishData = fishData or library("fish")
+		mutationData = mutationData or library("mutations")
+		local entry = fishData[fish.name]
+		local price = type(entry) == "table" and tonumber(entry.Price)
+		if not price then
+			return nil
+		end
+
+		local base = price
+		local pool = entry.WeightPool
+		local low = type(pool) == "table" and tonumber(pool[1])
+		local high = type(pool) == "table" and tonumber(pool[2])
+		if low and high and low > 0 and high > 0 then
+			local weight = announcedKg or tonumber(fish.weight)
+			if weight and weight > 0 then
+				local middle = math.sqrt(low * high)
+				if math.abs(math.log(weight * 10 / middle)) < math.abs(math.log(weight / middle)) then
+					weight *= 10
+				end
+			else
+				weight = (low + high) / 2
+				if not warnedAverage then
+					warnedAverage = true
+					notify("Weight not found. Using average weight")
+				end
+			end
+			base = math.ceil(price * weight / high)
+		end
+
+		local multiplier = 1
+		local mutation = fish.mutation and mutationData[fish.mutation]
+		if type(mutation) == "table" and tonumber(mutation.PriceMultiply) then
+			multiplier = mutation.PriceMultiply
+		end
+		if fish.shiny then
+			multiplier *= 1.85
+		end
+		if fish.sparkling then
+			multiplier *= 1.85
+		end
+		return math.ceil(base * multiplier)
+	end
+
+	local function announcedWeight(object)
+		local nodes = object:GetDescendants()
+		table.insert(nodes, object)
+		for _, node in ipairs(nodes) do
+			if node:IsA("TextLabel") then
+				local found = string.match(string.lower(node.ContentText), "([%d][%d,%.]*)%s*kg")
+				if found then
+					return tonumber((found:gsub(",", "")))
+				end
+			end
+		end
+		return nil
+	end
+
+	local function report()
+		Session.island.earning("money", earned, caught, priced)
+	end
+
+	bind(playerGui.DescendantAdded, function(object)
+		if not before or object.Name ~= "catch" or not object.Parent or object.Parent.Name ~= "announcements" then
+			return
+		end
+		local pending = Session.pending
+		Session.pending = nil
+		if not pending or os.clock() - pending.time > 120 then
+			return
+		end
+		caught += 1
+		task.wait(0.3)
+		local value = valueOf(pending.fish, announcedWeight(object))
+		if value then
+			earned += value
+			priced = true
+		elseif earned == 0 then
+			priced = false
+		end
+		report()
+	end)
+
 	local function ownedRods()
 		local owned = {}
 		pcall(function()
@@ -3987,7 +4118,10 @@ do
 		FishingState.AutoReel = true
 		AutoState.AutoSell = false
 		run += 1
+		earned, caught, priced = 0, 0, true
+		Session.pending = nil
 		Session.island.begin("money", "Money Farm")
+		report()
 		task.spawn(farm, run)
 	end)
 
