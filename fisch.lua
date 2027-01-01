@@ -284,6 +284,9 @@ end
 
 Locations["Oscar's Locker"] = CFrame.new(493, 135, 4117)
 
+Locations["Sunstone Island"] = CFrame.lookAt(Vector3.new(-937.01, 131.08, -1107.20), Vector3.new(-937.16, 131.08, -1106.72))
+Locations["Everturn Forest"] = CFrame.lookAt(Vector3.new(2531.89, 134.34, -2561.04), Vector3.new(2531.81, 134.34, -2560.54))
+
 local function mergeGamePlaces()
 	local function simplify(name)
 		return (name:lower():gsub("[^%w]", ""))
@@ -4211,57 +4214,6 @@ do
 		end
 	end
 
-	local waterCentres = {
-		["Sunstone Island"] = Vector3.new(-930, 135, -1110),
-		["Everturn Forest"] = Vector3.new(2475, 148, -2480),
-	}
-
-	-- find dry ground beside water near a point, facing the water
-	local function findBank(centre)
-		local character = localPlayer.Character
-		local params = RaycastParams.new()
-		params.FilterType = Enum.RaycastFilterType.Exclude
-		params.FilterDescendantsInstances = {character}
-		params.IgnoreWater = false
-
-		local function cast(x, y, z, depth)
-			return workspace:Raycast(Vector3.new(x, y, z), Vector3.new(0, -depth, 0), params)
-		end
-		local function isWater(hit)
-			return hit and (hit.Material == Enum.Material.Water or string.find(string.lower(hit.Instance.Name), "water", 1, true) ~= nil)
-		end
-
-		local checked = 0
-		for radius = 0, 200, 8 do
-			local steps = math.max(1, math.floor(radius * 6.28 / 10))
-			for i = 0, steps - 1 do
-				local angle = i / steps * math.pi * 2
-				local x = centre.X + math.cos(angle) * radius
-				local z = centre.Z + math.sin(angle) * radius
-				local ground = cast(x, centre.Y + 60, z, 140)
-				if ground and not isWater(ground) and ground.Normal.Y > 0.8 and ground.Instance.CanCollide then
-					local top = ground.Position
-					for turn = 0, 7 do
-						local direction = Vector3.new(math.cos(turn * math.pi / 4), 0, math.sin(turn * math.pi / 4))
-						local near = top + direction * 12
-						local far = top + direction * 24
-						local first = cast(near.X, top.Y + 6, near.Z, 30)
-						local second = cast(far.X, top.Y + 6, far.Z, 30)
-						if isWater(first) and isWater(second) and top.Y - first.Position.Y >= -1 and top.Y - first.Position.Y <= 10 then
-							local stand = top + Vector3.new(0, 3, 0)
-							return CFrame.lookAt(stand, stand + direction)
-						end
-					end
-				end
-				checked += 1
-				if checked % 60 == 0 then
-					task.wait()
-				end
-			end
-		end
-		return nil
-	end
-
 	local function farm(token)
 		local spot = Locations["Living Garden"]
 		local place = "the Living Garden"
@@ -4269,35 +4221,7 @@ do
 			local high = (startLevel or 0) >= 250
 			spot = Locations[high and "Everturn Forest" or "Sunstone Island"]
 			place = high and "Everturn Forest" or "Sunstone Island"
-
-			local saved = Session.getSpot and Session.getSpot(place)
-			if saved then
-				spot = saved
-			else
-				local hrp = localPlayer.Character and localPlayer.Character:FindFirstChild("HumanoidRootPart")
-				local centre = waterCentres[place]
-				if hrp then
-					say("Looking for water at " .. place .. "...")
-					pcall(function()
-						localPlayer:RequestStreamAroundAsync(centre, 5)
-					end)
-					hrp.Anchored = true
-					hrp.CFrame = CFrame.new(centre + Vector3.new(0, 25, 0))
-					task.wait(2.5)
-					local found = token == run and findBank(centre)
-					if found then
-						spot = found
-						hrp.CFrame = found
-					elseif token == run then
-						notify("No water found. Save a spot named " .. place)
-						hrp.CFrame = spot
-					end
-					task.wait(0.3)
-					if hrp.Parent then
-						hrp.Anchored = false
-					end
-				end
-			end
+			spot = Session.getSpot and Session.getSpot(place) or Locations[place]
 		end
 		local rod = nil
 		local picked = false
