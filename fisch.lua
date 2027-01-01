@@ -2881,9 +2881,9 @@ do
 	end
 
 	local amountCaption = text(UDim2.new(0, 16, 0, 42), UDim2.new(0.6, -16, 0, 14), Enum.Font.GothamMedium, 10, UI.TextDim)
-	local amount = text(UDim2.new(0, 16, 0, 56), UDim2.new(0.68, -16, 0, 30), Enum.Font.GothamBlack, 26, green)
+	local amount = text(UDim2.new(0, 16, 0, 56), UDim2.new(0.68, -16, 0, 30), Enum.Font.GothamBold, 19, green)
 	local countCaption = text(UDim2.new(1, -96, 0, 42), UDim2.new(0, 80, 0, 14), Enum.Font.GothamMedium, 10, UI.TextDim, Enum.TextXAlignment.Right)
-	local count = text(UDim2.new(1, -96, 0, 56), UDim2.new(0, 80, 0, 30), Enum.Font.GothamBlack, 24, white, Enum.TextXAlignment.Right)
+	local count = text(UDim2.new(1, -96, 0, 56), UDim2.new(0, 80, 0, 30), Enum.Font.GothamBold, 19, white, Enum.TextXAlignment.Right)
 	local divider = make("Frame", {Position = UDim2.new(0, 16, 0, 94), Size = UDim2.new(1, -32, 0, 1), BackgroundColor3 = Color3.fromRGB(45, 45, 48), BorderSizePixel = 0, ZIndex = 91}, frame)
 	local detail = text(UDim2.new(0, 16, 0, 98), UDim2.new(1, -32, 0, 28), Enum.Font.GothamMedium, 11, UI.TextSoft)
 	detail.TextWrapped = true
@@ -2921,14 +2921,14 @@ do
 	counter.Changed:Connect(draw)
 
 	local function shape()
-		local height = expanded and (isMoney and 132 or 84) or 36
+		local height = expanded and (isMoney and 92 or 84) or 36
 		tween(frame, {Size = UDim2.new(0, expanded and 300 or 210, 0, height)}, 0.38, Enum.EasingStyle.Back)
 		tween(corner, {CornerRadius = UDim.new(0, expanded and 26 or 18)}, 0.25)
 		for _, object in ipairs({amountCaption, amount, countCaption, count}) do
 			object.Visible = expanded and isMoney
 		end
-		divider.Visible = expanded and isMoney
-		detail.Visible = expanded
+		divider.Visible = false
+		detail.Visible = expanded and not isMoney
 		detail.Position = UDim2.new(0, 16, 0, isMoney and 98 or 42)
 		detail.Size = UDim2.new(1, -32, 0, isMoney and 28 or 34)
 		if expanded then
@@ -3844,21 +3844,53 @@ do
 		return (ok and type(data) == "table") and data or nil
 	end
 
-	local function valueOf(item)
+	local warned = false
+
+	local function gameValue(item)
+		local previous = nil
+		if setthreadidentity and getthreadidentity then
+			previous = getthreadidentity()
+			pcall(setthreadidentity, 2)
+		end
 		local ok, value = pcall(function()
 			local fishing = require(ReplicatedStorage.shared.modules.fishing)
 			return fishing:SellFish(localPlayer, item, true)
 		end)
-		return ok and tonumber(value) or nil
+		if previous then
+			pcall(setthreadidentity, previous)
+		end
+		if ok and tonumber(value) then
+			return tonumber(value)
+		end
+		return nil, ok and "no price returned" or tostring(value)
+	end
+
+	local function amountOf(item)
+		local sub = type(item) == "table" and item.sub
+		return tonumber(sub and (sub.Stack or sub.Amount)) or 1
+	end
+
+	local function isFish(item)
+		if type(item) ~= "table" or not item.name then
+			return false
+		end
+		local ok, library = pcall(function()
+			return require(ReplicatedStorage.shared.modules.library.fish)
+		end)
+		if ok and type(library) == "table" then
+			return library[item.name] ~= nil
+		end
+		return true
 	end
 
 	local function startTracking()
-		tracker = {before = {}, gained = {}, ready = false}
+		tracker = {before = {}, gained = {}, hooked = 0, ready = false}
+		Session.pending = nil
 		local items = inventory()
 		if items then
 			tracker.ready = true
-			for key in pairs(items) do
-				tracker.before[key] = true
+			for key, item in pairs(items) do
+				tracker.before[key] = amountOf(item)
 			end
 		end
 	end
@@ -3870,21 +3902,39 @@ do
 		local items = tracker.ready and inventory()
 		if items then
 			for key, item in pairs(items) do
-				if not tracker.before[key] and not tracker.gained[key] then
-					local value = valueOf(item)
-					if value and value > 0 then
-						tracker.gained[key] = value
+				local added = amountOf(item) - (tracker.before[key] or 0)
+				local entry = tracker.gained[key]
+				if added > 0 and (not entry or entry.added ~= added or not entry.value) and isFish(item) then
+					local value, problem = gameValue(item)
+					if value and amountOf(item) > 1 then
+						value = value * added / amountOf(item)
+					end
+					tracker.gained[key] = {added = added, value = value}
+					if not value and not warned then
+						warned = true
+						notify("Price error: " .. string.sub(problem or "unknown", -60))
 					end
 				end
 			end
 		end
-		local total, count = 0, 0
-		for _, value in pairs(tracker.gained) do
-			total += value
-			count += 1
+		local total, count, priced = 0, 0, 0
+		for _, entry in pairs(tracker.gained) do
+			count += entry.added
+			if entry.value then
+				total += entry.value
+				priced += 1
+			end
 		end
-		Session.island.earning("money", total, count, tracker.ready)
+		local known = tracker.ready and (priced > 0 or (count == 0 and tracker.hooked == 0))
+		Session.island.earning("money", total, math.max(count, tracker.hooked), known)
 	end
+
+	bind(playerGui.ChildRemoved, function(child)
+		if tracker and before and child.Name == "reel" and Session.pending then
+			Session.pending = nil
+			tracker.hooked += 1
+		end
+	end)
 
 	local function ownedRods()
 		local owned = {}
@@ -4078,8 +4128,6 @@ do
 					end
 					if token == run then
 						FishingState.AutoFishing = true
-						local held = getEquippedRod()
-						say("Fishing with " .. (held and held.Name or rod or "your rod") .. ". Fish are kept")
 					end
 				end
 			end
