@@ -2375,7 +2375,7 @@ task.spawn(function()
 		if FishingState.AutoFishing and FishingState.AutoEquip then
 			equipRod()
 		end
-		task.wait(0.5)
+		task.wait(0.1)
 	end
 end)
 addToggle(settingsSec, "Progress Speed Changer", false, 10, function(v)
@@ -2853,6 +2853,7 @@ do
 	local active = false
 	local version, stamp, started = 0, 0, 0
 	local caught, known = 0, true
+	local unit = " C$"
 	local white, green = Color3.new(1, 1, 1), Color3.fromRGB(48, 209, 88)
 
 	local frame = make("TextButton", {Name = "Island", Text = "", AutoButtonColor = false, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 6), Size = UDim2.new(0, 36, 0, 36), BackgroundColor3 = Color3.new(0, 0, 0), BorderSizePixel = 0, ClipsDescendants = true, Visible = false, ZIndex = 90}, root)
@@ -2908,7 +2909,7 @@ do
 	end
 
 	local function draw()
-		amount.Text = known and (short(counter.Value) .. " C$") or "N/A"
+		amount.Text = known and (short(counter.Value) .. unit) or "N/A"
 		count.Text = tostring(caught)
 		side.Text = clockText()
 		side.TextColor3 = UI.TextSoft
@@ -3017,7 +3018,9 @@ do
 		end
 	end)
 
-	island.begin = function(name, heading)
+	island.begin = function(name, heading, caption, suffix)
+		amountCaption.Text = caption or "ESTIMATED EARNING"
+		unit = suffix or " C$"
 		owner = name
 		active = true
 		isMoney = name == "money"
@@ -3817,6 +3820,17 @@ end
 do
 	local section = createCollapsibleSection(farmPage, "Other Farming", 2, true)
 	local moneyRods = {"Halibut Harpoon", "Black Fairy", "Olympian Godbreaker", "Remembrance", "Oppressor"}
+	local xpRods = {"Pinion's Aria", "Great Rod of Oscar", "Wisdom Rod", "Celestial Rod", "No-Life Rod"}
+	local mode = "money"
+	local startLevel = nil
+	local xpToggle = nil
+
+	local function readLevel()
+		local ok, value = pcall(function()
+			return tonumber((playerGui.hud.safezone.lvl.Text:gsub("[^%d]", "")))
+		end)
+		return ok and value or nil
+	end
 	local run = 0
 	local before = nil
 	local status = nil
@@ -3954,6 +3968,12 @@ do
 		if not tracker then
 			return
 		end
+		if mode == "xp" then
+			local level = readLevel()
+			local known = level ~= nil and startLevel ~= nil
+			Session.island.earning("money", known and (level - startLevel) or 0, tracker.hooked, known)
+			return
+		end
 		local items = tracker.ready and inventory()
 		if items then
 			for key, item in pairs(items) do
@@ -4036,6 +4056,9 @@ do
 		return tool ~= nil and tool.Name == name
 	end
 
+	local rejected = {}
+	local failures = 0
+
 	local function tryRod(name)
 		if holding(name) then
 			return true
@@ -4049,18 +4072,19 @@ do
 			humanoid:UnequipTools()
 			ReplicatedStorage.packages.Net["RF/Rod/Equip"]:InvokeServer(name)
 		end)
-		for _ = 1, 8 do
-			task.wait(0.3)
+		for _ = 1, 48 do
+			task.wait(0.05)
 			local backpack = localPlayer:FindFirstChildOfClass("Backpack")
 			local tool = backpack and backpack:FindFirstChild(name)
 			if tool and tool:IsA("Tool") then
 				pcall(function()
 					humanoid:EquipTool(tool)
 				end)
-				task.wait(0.3)
+				task.wait(0.05)
 			end
 			if holding(name) then
-				return true
+				task.wait(0.8)
+				return holding(name)
 			end
 		end
 		return false
@@ -4068,7 +4092,7 @@ do
 
 	local function pickRod()
 		local owned = ownedRods()
-		for _, wanted in ipairs(moneyRods) do
+		for _, wanted in ipairs(mode == "xp" and xpRods or moneyRods) do
 			local target = nil
 			for _, name in ipairs(owned) do
 				if string.find(string.lower(name), string.lower(wanted), 1, true) then
@@ -4079,8 +4103,13 @@ do
 			if #owned == 0 then
 				target = wanted
 			end
-			if target and tryRod(target) then
-				return target
+			if target and not rejected[target] then
+				if tryRod(target) then
+					failures = 0
+					return target
+				end
+				rejected[target] = true
+				notify("Can't use " .. target .. ". Trying the next rod")
 			end
 		end
 		equipRod()
@@ -4090,11 +4119,18 @@ do
 	local function equipBest(name)
 		if name then
 			if not holding(name) then
-				tryRod(name)
+				failures = tryRod(name) and 0 or failures + 1
+				if failures >= 3 then
+					failures = 0
+					rejected[name] = true
+					notify("Can't use " .. name .. ". Trying the next rod")
+					return false
+				end
 			end
 		elseif not getEquippedRod() then
 			equipRod()
 		end
+		return true
 	end
 
 	local function wearingMask()
@@ -4170,15 +4206,28 @@ do
 
 	local function farm(token)
 		local spot = Locations["Living Garden"]
+		local place = "the Living Garden"
+		if mode == "xp" then
+			local high = (startLevel or 0) >= 250
+			spot = Locations[high and "Everturn Forest" or "Sunstone Island"]
+			place = high and "Everturn Forest" or "Sunstone Island"
+		end
 		local rod = nil
 		local picked = false
-		if not equipMask() then
+		if mode == "money" and not equipMask() then
 			notify("Gas Mask not equipped. Put it on yourself")
 		end
 		local since = os.clock()
 		while Session.alive and token == run do
 			local hrp = localPlayer.Character and localPlayer.Character:FindFirstChild("HumanoidRootPart")
 			if hrp then
+				local quiet = os.clock() - math.max(since, Session.lastCatch or 0)
+				if rod and picked and Session.lastCatch and quiet >= 5 * 60 and not rejected[rod] then
+					rejected[rod] = true
+					picked = false
+					since = os.clock()
+					notify("No catches with " .. rod .. ". Trying the next rod")
+				end
 				local stuck = os.clock() - math.max(since, Session.lastCatch or 0) >= 30 * 60
 				if stuck then
 					since = os.clock()
@@ -4191,7 +4240,7 @@ do
 				end
 				if stuck or (hrp.Position - spot.Position).Magnitude > 25 then
 					FishingState.AutoFishing = false
-					say("Going to the Living Garden...")
+					say("Going to " .. place .. "...")
 					hrp.Anchored = true
 					hrp.CFrame = spot
 					task.wait(3)
@@ -4203,30 +4252,48 @@ do
 						if not picked then
 							picked = true
 							rod = pickRod()
-							notify(rod and ("Using " .. rod) or "No money rod found. Using your rod")
+							notify(rod and ("Using " .. rod) or ("No " .. (mode == "xp" and "XP" or "money") .. " rod found. Using your rod"))
 						end
-						equipBest(rod)
+						if equipBest(rod) == false then
+							picked = false
+						end
 					end
 					if token == run then
 						FishingState.AutoFishing = true
 					end
 				end
 			end
-			task.wait(1)
+			task.wait(0.2)
 		end
 	end
 
+	local function halt()
+		stop()
+		setToggle(false)
+		xpToggle(false)
+	end
 	Session.stopMoney = function()
 		if before then
-			stop()
-			setToggle(false)
+			halt()
 		end
 	end
-	setToggle = addToggle(section, "Auto Money Farm", false, 1, function(enabled)
+
+	local function start(selected, enabled)
 		if not enabled then
-			stop()
+			if mode == selected then
+				stop()
+			end
 			return
 		end
+		if before and mode ~= selected then
+			stop()
+			if selected == "xp" then
+				setToggle(false)
+			else
+				xpToggle(false)
+			end
+		end
+		mode = selected
 		if Session.stopHeaven then
 			Session.stopHeaven()
 		end
@@ -4242,10 +4309,24 @@ do
 		FishingState.AutoReel = true
 		AutoState.AutoSell = false
 		run += 1
+		startLevel = readLevel()
+		table.clear(rejected)
+		failures = 0
 		startTracking()
-		Session.island.begin("money", "Money Farm")
+		if mode == "xp" then
+			Session.island.begin("money", "XP Farm", "LEVELS GAINED", "")
+		else
+			Session.island.begin("money", "Money Farm")
+		end
 		report()
 		task.spawn(farm, run)
+	end
+
+	setToggle = addToggle(section, "Auto Money Farm", false, 1, function(enabled)
+		start("money", enabled)
+	end)
+	xpToggle = addToggle(section, "Auto XP Farm", false, 2, function(enabled)
+		start("xp", enabled)
 	end)
 
 end
@@ -4469,14 +4550,50 @@ do
 		local fishing = FishingState.AutoFishing
 		FishingState.AutoFishing = false
 		local back = hrp.CFrame
-		local ok = pcall(function()
+		local stage = "teleport"
+		local ok, problem = pcall(function()
+			local spot = CFrame.new(-954.5, 222.19, -986.11)
 			humanoid:UnequipTools()
 			task.wait(0.5)
-			hrp.CFrame = CFrame.new(-954.5, 222.19, -986.11)
-			task.wait(1)
-			local merlin = workspace.world.npcs:WaitForChild("Merlin", 10)
-			firePromptFast(merlin:FindFirstChildWhichIsA("ProximityPrompt", true))
+			pcall(function()
+				localPlayer:RequestStreamAroundAsync(spot.Position, 5)
+			end)
+			hrp.Anchored = true
+			hrp.CFrame = spot
+			task.wait(1.5)
+
+			stage = "finding Merlin"
+			local merlin = nil
+			for _ = 1, 40 do
+				local world = workspace:FindFirstChild("world")
+				local npcs = world and world:FindFirstChild("npcs")
+				merlin = (npcs and npcs:FindFirstChild("Merlin")) or workspace:FindFirstChild("Merlin", true)
+				if merlin then
+					break
+				end
+				task.wait(0.25)
+			end
+			assert(merlin, "Merlin did not load")
+
+			stage = "talking to Merlin"
+			local prompt = merlin:FindFirstChildWhichIsA("ProximityPrompt", true)
+			assert(prompt, "no prompt on Merlin")
+			local part = prompt.Parent
+			if part:IsA("BasePart") then
+				hrp.CFrame = part.CFrame * CFrame.new(0, 0, -4)
+				task.wait(0.4)
+			end
+			hrp.Anchored = false
+			task.wait(0.2)
+			if fireproximityprompt then
+				prompt.HoldDuration = 0
+				fireproximityprompt(prompt)
+			else
+				firePromptFast(prompt)
+			end
 			task.wait(0.8)
+
+			stage = "buying"
 			action(ReplicatedStorage.packages.Net["RF/DialogInteract"])
 		end)
 		if hrp.Parent then
@@ -4491,7 +4608,8 @@ do
 		end
 		busy = false
 		if not ok then
-			notify("Could not reach Merlin")
+			warn("Merlin failed while " .. stage .. ": " .. tostring(problem))
+			notify("Merlin failed: " .. stage)
 		end
 	end
 
