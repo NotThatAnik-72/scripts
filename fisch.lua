@@ -2910,19 +2910,14 @@ do
 	local function draw()
 		amount.Text = known and (short(counter.Value) .. " C$") or "N/A"
 		count.Text = tostring(caught)
-		if isMoney and not expanded then
-			side.Text = known and short(counter.Value) or "N/A"
-			side.TextColor3 = green
-		else
-			side.Text = clockText()
-			side.TextColor3 = UI.TextSoft
-		end
+		side.Text = clockText()
+		side.TextColor3 = UI.TextSoft
 	end
 	counter.Changed:Connect(draw)
 
 	local function shape()
 		local height = expanded and (isMoney and 92 or 84) or 36
-		tween(frame, {Size = UDim2.new(0, expanded and 300 or 210, 0, height)}, 0.38, Enum.EasingStyle.Back)
+		tween(frame, {Size = UDim2.new(0, expanded and 300 or 220, 0, height)}, 0.38, Enum.EasingStyle.Back)
 		tween(corner, {CornerRadius = UDim.new(0, expanded and 26 or 18)}, 0.25)
 		for _, object in ipairs({amountCaption, amount, countCaption, count}) do
 			object.Visible = expanded and isMoney
@@ -3883,8 +3878,68 @@ do
 		return true
 	end
 
+	local function readCoins()
+		local ok, value = pcall(function()
+			return tonumber((playerGui.hud.safezone.coins.Text:gsub("[^%d]", "")))
+		end)
+		return ok and value or nil
+	end
+
+	-- when run catches are sold, the real payout replaces the estimate
+	local function settleSales(items)
+		local now = os.clock()
+		local coins = readCoins()
+		if coins then
+			if tracker.coins and coins > tracker.coins then
+				tracker.income += coins - tracker.coins
+				tracker.incomeAt = now
+			end
+			tracker.coins = coins
+		end
+
+		for key in pairs(tracker.before) do
+			if not items[key] then
+				tracker.before[key] = nil
+				tracker.oldSoldAt = now
+			end
+		end
+
+		local gone, estimate = {}, 0
+		for key, entry in pairs(tracker.gained) do
+			if not entry.sold then
+				if items[key] then
+					entry.goneAt = nil
+				else
+					entry.goneAt = entry.goneAt or now
+					if now - entry.goneAt < 6 and entry.value then
+						table.insert(gone, entry)
+						estimate += entry.value
+					end
+				end
+			end
+		end
+
+		if tracker.income > 0 and estimate > 0 and now - tracker.incomeAt >= 1.5 then
+			local onlyRunFish = not tracker.oldSoldAt or now - tracker.oldSoldAt > 8
+			local ratio = tracker.income / estimate
+			if onlyRunFish and ratio >= 0.5 and ratio <= 3 then
+				tracker.realised += tracker.income
+				Session.saved.priceRatio = ratio
+				Session.save()
+			else
+				tracker.realised += estimate * (tonumber(Session.saved.priceRatio) or 1)
+			end
+			for _, entry in ipairs(gone) do
+				entry.sold = true
+			end
+			tracker.income = 0
+		elseif tracker.income > 0 and now - tracker.incomeAt > 6 then
+			tracker.income = 0
+		end
+	end
+
 	local function startTracking()
-		tracker = {before = {}, gained = {}, hooked = 0, ready = false}
+		tracker = {before = {}, gained = {}, hooked = 0, ready = false, coins = readCoins(), income = 0, incomeAt = 0, realised = 0}
 		Session.pending = nil
 		local items = inventory()
 		if items then
@@ -3904,30 +3959,57 @@ do
 			for key, item in pairs(items) do
 				local added = amountOf(item) - (tracker.before[key] or 0)
 				local entry = tracker.gained[key]
-				if added > 0 and (not entry or entry.added ~= added or not entry.value) and isFish(item) then
+				if added > 0 and (not entry or entry.added ~= added or not entry.value or os.clock() - entry.time >= 10) then
 					local value, problem = gameValue(item)
 					if value and amountOf(item) > 1 then
 						value = value * added / amountOf(item)
 					end
-					tracker.gained[key] = {added = added, value = value}
-					if not value and not warned then
+					tracker.gained[key] = {added = added, value = value or (entry and entry.value), fish = isFish(item), time = os.clock()}
+					if not value and not warned and isFish(item) then
 						warned = true
 						notify("Price error: " .. string.sub(problem or "unknown", -60))
 					end
 				end
 			end
 		end
-		local total, count, priced = 0, 0, 0
+		if items then
+			settleSales(items)
+		end
+		local ratio = tonumber(Session.saved.priceRatio) or 1
+		local total, count, priced = tracker.realised, 0, 0
 		for _, entry in pairs(tracker.gained) do
-			count += entry.added
+			if entry.fish then
+				count += entry.added
+			end
 			if entry.value then
-				total += entry.value
 				priced += 1
+				if not entry.sold then
+					total += entry.value * ratio
+				end
 			end
 		end
 		local known = tracker.ready and (priced > 0 or (count == 0 and tracker.hooked == 0))
 		Session.island.earning("money", total, math.max(count, tracker.hooked), known)
 	end
+
+	task.spawn(function()
+		pcall(function()
+			local controller = require(ReplicatedStorage.client.legacyControllers.DataController)
+			controller.InventoryReplicator:Observe({"Inventory"}, function()
+				if Session.alive and before then
+					task.defer(report)
+				end
+			end)
+		end)
+	end)
+	task.spawn(function()
+		while Session.alive do
+			if before then
+				pcall(report)
+			end
+			task.wait(0.5)
+		end
+	end)
 
 	bind(playerGui.ChildRemoved, function(child)
 		if tracker and before and child.Name == "reel" and Session.pending then
@@ -4095,7 +4177,6 @@ do
 		end
 		local since = os.clock()
 		while Session.alive and token == run do
-			report()
 			local hrp = localPlayer.Character and localPlayer.Character:FindFirstChild("HumanoidRootPart")
 			if hrp then
 				local stuck = os.clock() - math.max(since, Session.lastCatch or 0) >= 30 * 60
