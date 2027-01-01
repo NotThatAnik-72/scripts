@@ -1142,8 +1142,8 @@ notify = function(message)
 end
 
 local SIDEBAR_WIDTH = 132
-local NORMAL_SIZE = UDim2.new(0, 468, 0, 384)
-local NORMAL_POS = UDim2.new(0.5, -234, 0.5, -192)
+local NORMAL_SIZE = UDim2.new(0, 440, 0, 290)
+local NORMAL_POS = UDim2.new(0.5, -220, 0.5, -145)
 local MAX_SIZE = UDim2.new(0, 580, 0, 400)
 local MAX_POS = UDim2.new(0.5, -290, 0.5, -200)
 local CIRCLE_SIZE = UDim2.new(0, 38, 0, 38)
@@ -1312,9 +1312,14 @@ sidebarDivider.BorderSizePixel = 0
 sidebarDivider.ZIndex = 4
 sidebarDivider.Parent = leftSidebar
 
-local tabListHolder = Instance.new("Frame")
+local tabListHolder = Instance.new("ScrollingFrame")
 tabListHolder.Name = "TabList"
-tabListHolder.Size = UDim2.new(1, -12, 1, -16)
+tabListHolder.BorderSizePixel = 0
+tabListHolder.ScrollBarThickness = 2
+tabListHolder.ScrollingDirection = Enum.ScrollingDirection.Y
+tabListHolder.CanvasSize = UDim2.new(0, 0, 0, 0)
+tabListHolder.AutomaticCanvasSize = Enum.AutomaticSize.Y
+tabListHolder.Size = UDim2.new(1, -12, 1, -52)
 tabListHolder.Position = UDim2.new(0, 6, 0, 8)
 tabListHolder.BackgroundTransparency = 1
 tabListHolder.ZIndex = 4
@@ -2679,7 +2684,7 @@ do
 			local delta = (input.Position - startPoint) / rootScale.Scale
 			local screen = screenGui.AbsoluteSize / rootScale.Scale
 			local width = math.clamp(startSize.X.Offset + delta.X, 400, math.max(400, screen.X - 10))
-			local height = math.clamp(startSize.Y.Offset + delta.Y, 384, math.max(384, screen.Y - 10))
+			local height = math.clamp(startSize.Y.Offset + delta.Y, 260, math.max(260, screen.Y - 10))
 			mainWindow.Size = UDim2.fromOffset(width, height)
 		end
 	end)
@@ -2843,56 +2848,96 @@ do
 	end
 
 	local island = {}
-	local enabled = true
+	local enabled, expanded, isMoney = true, false, false
 	local owner = nil
-	local onSkip = nil
-	local version = 0
-
-	local expanded = false
-	local stamp = 0
-	local started = 0
+	local active = false
+	local version, stamp, started = 0, 0, 0
+	local caught, known = 0, true
+	local white, green = Color3.new(1, 1, 1), Color3.fromRGB(48, 209, 88)
 
 	local frame = make("TextButton", {Name = "Island", Text = "", AutoButtonColor = false, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 6), Size = UDim2.new(0, 36, 0, 36), BackgroundColor3 = Color3.new(0, 0, 0), BorderSizePixel = 0, ClipsDescendants = true, Visible = false, ZIndex = 90}, root)
-	make("UICorner", {CornerRadius = UDim.new(0, 18)}, frame)
+	local corner = make("UICorner", {CornerRadius = UDim.new(0, 18)}, frame)
+	make("UIStroke", {Color = Color3.fromRGB(45, 45, 48), Thickness = 1, ApplyStrokeMode = Enum.ApplyStrokeMode.Border}, frame)
 	local saved = Session.saved.islandPos
 	if type(saved) == "table" then
 		frame.Position = UDim2.new(0.5, saved[1], 0, saved[2])
 	end
 
-	local dot = make("Frame", {Position = UDim2.new(0, 15, 0, 14), Size = UDim2.new(0, 8, 0, 8), BackgroundColor3 = Color3.fromRGB(48, 209, 88), BorderSizePixel = 0, ZIndex = 91}, frame)
+	local function text(position, size, font, textSize, color, align)
+		return make("TextLabel", {Position = position, Size = size, BackgroundTransparency = 1, Font = font, TextSize = textSize, TextColor3 = color, TextXAlignment = align or Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, Text = "", ZIndex = 91}, frame)
+	end
+
+	local dot = make("Frame", {Position = UDim2.new(0, 15, 0, 14), Size = UDim2.new(0, 8, 0, 8), BackgroundColor3 = green, BorderSizePixel = 0, ZIndex = 91}, frame)
 	make("UICorner", {CornerRadius = UDim.new(1, 0)}, dot)
 	TweenService:Create(dot, TweenInfo.new(0.9, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), {BackgroundTransparency = 0.6}):Play()
 
-	local title = make("TextLabel", {Position = UDim2.new(0, 32, 0, 0), Size = UDim2.new(1, -112, 0, 36), BackgroundTransparency = 1, Font = Enum.Font.GothamBold, TextSize = 12, TextColor3 = Color3.new(1, 1, 1), TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, Text = "", ZIndex = 91}, frame)
-	local clock = make("TextLabel", {AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -38, 0, 0), Size = UDim2.new(0, 44, 0, 36), BackgroundTransparency = 1, Font = Enum.Font.GothamMedium, TextSize = 11, TextColor3 = UI.TextSoft, TextXAlignment = Enum.TextXAlignment.Right, Text = "00:00", ZIndex = 91}, frame)
+	local title = text(UDim2.new(0, 31, 0, 0), UDim2.new(1, -131, 0, 36), Enum.Font.GothamBold, 12, white)
+	local side = text(UDim2.new(1, -96, 0, 0), UDim2.new(0, 60, 0, 36), Enum.Font.GothamBold, 11, UI.TextSoft, Enum.TextXAlignment.Right)
 
 	for i = 0, 3 do
-		local bar = make("Frame", {AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(1, -30 + i * 5, 0, 18), Size = UDim2.new(0, 3, 0, 4), BackgroundColor3 = Color3.fromRGB(48, 209, 88), BorderSizePixel = 0, ZIndex = 91}, frame)
+		local bar = make("Frame", {AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(1, -29 + i * 5, 0, 18), Size = UDim2.new(0, 3, 0, 4), BackgroundColor3 = green, BorderSizePixel = 0, ZIndex = 91}, frame)
 		make("UICorner", {CornerRadius = UDim.new(1, 0)}, bar)
 		TweenService:Create(bar, TweenInfo.new(0.35 + i * 0.09, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), {Size = UDim2.new(0, 3, 0, 14 - (i % 2) * 4)}):Play()
 	end
 
-	local detail = make("TextLabel", {Position = UDim2.new(0, 18, 0, 42), Size = UDim2.new(1, -36, 0, 34), BackgroundTransparency = 1, Font = Enum.Font.Gotham, TextSize = 11, TextColor3 = UI.TextSoft, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Center, TextWrapped = true, TextTruncate = Enum.TextTruncate.AtEnd, Text = "", ZIndex = 91}, frame)
-	local earning = make("TextLabel", {Position = UDim2.new(0, 18, 0, 78), Size = UDim2.new(1, -36, 0, 26), BackgroundTransparency = 1, Font = Enum.Font.GothamBold, TextSize = 15, TextColor3 = Color3.fromRGB(48, 209, 88), TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, Text = "", Visible = false, ZIndex = 91}, frame)
+	local amountCaption = text(UDim2.new(0, 16, 0, 42), UDim2.new(0.6, -16, 0, 14), Enum.Font.GothamMedium, 10, UI.TextDim)
+	local amount = text(UDim2.new(0, 16, 0, 56), UDim2.new(0.68, -16, 0, 30), Enum.Font.GothamBlack, 26, green)
+	local countCaption = text(UDim2.new(1, -96, 0, 42), UDim2.new(0, 80, 0, 14), Enum.Font.GothamMedium, 10, UI.TextDim, Enum.TextXAlignment.Right)
+	local count = text(UDim2.new(1, -96, 0, 56), UDim2.new(0, 80, 0, 30), Enum.Font.GothamBlack, 24, white, Enum.TextXAlignment.Right)
+	local divider = make("Frame", {Position = UDim2.new(0, 16, 0, 94), Size = UDim2.new(1, -32, 0, 1), BackgroundColor3 = Color3.fromRGB(45, 45, 48), BorderSizePixel = 0, ZIndex = 91}, frame)
+	local detail = text(UDim2.new(0, 16, 0, 98), UDim2.new(1, -32, 0, 28), Enum.Font.GothamMedium, 11, UI.TextSoft)
+	detail.TextWrapped = true
+	amountCaption.Text = "ESTIMATED EARNING"
+	countCaption.Text = "FISH"
+
 	local counter = make("NumberValue", {Value = 0}, frame)
-	local caught = 0
-	local priced = true
 
-	local function commas(number)
-		local text = tostring(math.floor(number + 0.5))
-		local result = text:reverse():gsub("(%d%d%d)", "%1,"):reverse()
-		return (result:gsub("^,", ""))
+	local function short(number)
+		for _, unit in ipairs({{1e9, "B"}, {1e6, "M"}, {1e3, "K"}}) do
+			if number >= unit[1] * 0.9995 then
+				local value = string.format("%.2f", number / unit[1]):gsub("0+$", ""):gsub("%.$", "")
+				return value .. unit[2]
+			end
+		end
+		return tostring(math.floor(number + 0.5))
 	end
 
-	local function drawEarning()
-		local amount = priced and ("C$ " .. commas(counter.Value)) or "not available"
-		earning.Text = "Estimated earning: " .. amount .. "  |  " .. caught .. " fish"
+	local function clockText()
+		local seconds = math.floor(os.clock() - started)
+		return string.format("%02d:%02d", math.floor(seconds / 60), seconds % 60)
 	end
-	counter.Changed:Connect(drawEarning)
+
+	local function draw()
+		amount.Text = known and (short(counter.Value) .. " C$") or "N/A"
+		count.Text = tostring(caught)
+		if isMoney and not expanded then
+			side.Text = known and short(counter.Value) or "N/A"
+			side.TextColor3 = green
+		else
+			side.Text = clockText()
+			side.TextColor3 = UI.TextSoft
+		end
+	end
+	counter.Changed:Connect(draw)
 
 	local function shape()
-		local size = expanded and UDim2.new(0, 340, 0, earning.Visible and 112 or 86) or UDim2.new(0, 220, 0, 36)
-		tween(frame, {Size = size}, 0.4, Enum.EasingStyle.Back)
+		local height = expanded and (isMoney and 132 or 84) or 36
+		tween(frame, {Size = UDim2.new(0, expanded and 300 or 210, 0, height)}, 0.38, Enum.EasingStyle.Back)
+		tween(corner, {CornerRadius = UDim.new(0, expanded and 26 or 18)}, 0.25)
+		for _, object in ipairs({amountCaption, amount, countCaption, count}) do
+			object.Visible = expanded and isMoney
+		end
+		divider.Visible = expanded and isMoney
+		detail.Visible = expanded
+		detail.Position = UDim2.new(0, 16, 0, isMoney and 98 or 42)
+		detail.Size = UDim2.new(1, -32, 0, isMoney and 28 or 34)
+		if expanded then
+			for _, object in ipairs({amountCaption, amount, countCaption, count, detail}) do
+				object.TextTransparency = 1
+				tween(object, {TextTransparency = 0}, 0.45)
+			end
+		end
+		draw()
 	end
 
 	local function expand(seconds)
@@ -2914,7 +2959,7 @@ do
 		end
 		version += 1
 		frame.Visible = true
-		expand(5)
+		expand(6)
 	end
 
 	local function close()
@@ -2970,50 +3015,42 @@ do
 
 	task.spawn(function()
 		while Session.alive do
-			if owner and onSkip ~= false then
-				local seconds = math.floor(os.clock() - started)
-				clock.Text = string.format("%02d:%02d", math.floor(seconds / 60), seconds % 60)
+			if owner and active then
+				draw()
 			end
 			task.wait(1)
 		end
 	end)
 
-	island.begin = function(name, heading, skipAction)
+	island.begin = function(name, heading)
 		owner = name
-		onSkip = skipAction
+		active = true
+		isMoney = name == "money"
 		started = os.clock()
+		caught, known = 0, true
+		counter.Value = 0
 		title.Text = heading
 		detail.Text = "Starting..."
-		earning.Visible = false
 		open()
 	end
-	island.earning = function(name, total, count, known)
+	island.earning = function(name, total, fishCount, isKnown)
 		if owner ~= name then
 			return
 		end
-		caught = count
-		priced = known
-		if not earning.Visible then
-			earning.Visible = true
-			counter.Value = total
-			if expanded then
-				shape()
-			end
-		else
-			tween(counter, {Value = total}, 0.6)
-		end
-		drawEarning()
+		caught, known = fishCount, isKnown
+		tween(counter, {Value = total}, 0.6)
+		draw()
 	end
-	island.status = function(name, text)
+	island.status = function(name, message)
 		if owner == name then
-			detail.Text = text
+			detail.Text = message
 		end
 	end
 	island.finish = function(name)
 		if owner ~= name then
 			return
 		end
-		onSkip = nil
+		active = false
 		local current = version
 		task.delay(2.5, function()
 			if owner == name and current == version then
@@ -3216,8 +3253,8 @@ do
 
 	local menuSec = createCollapsibleSection(settingsPage, "Menu", 3)
 	addButton(menuSec, "Reset Size and Position", 1, function()
-		NORMAL_SIZE = UDim2.new(0, 468, 0, 384)
-		NORMAL_POS = UDim2.new(0.5, -234, 0.5, -192)
+		NORMAL_SIZE = UDim2.new(0, 440, 0, 290)
+		NORMAL_POS = UDim2.new(0.5, -220, 0.5, -145)
 		isMaximized = false
 		tween(mainWindow, {Size = NORMAL_SIZE, Position = NORMAL_POS}, 0.25)
 	end)
@@ -3797,100 +3834,57 @@ do
 		Session.island.status("money", message)
 	end
 
-	local earned, caught, priced = 0, 0, true
-	local fishData, mutationData = nil, nil
+	local tracker = nil
 
-	local function library(name)
-		local ok, result = pcall(function()
-			return require(ReplicatedStorage.shared.modules.library[name])
+	local function inventory()
+		local ok, data = pcall(function()
+			local controller = require(ReplicatedStorage.client.legacyControllers.DataController)
+			return controller.InventoryReplicator:Index({"Inventory"})
 		end)
-		return (ok and type(result) == "table") and result or {}
+		return (ok and type(data) == "table") and data or nil
 	end
 
-	local warnedAverage = false
-
-	local function valueOf(fish, announcedKg)
-		fishData = fishData or library("fish")
-		mutationData = mutationData or library("mutations")
-		local entry = fishData[fish.name]
-		local price = type(entry) == "table" and tonumber(entry.Price)
-		if not price then
-			return nil
-		end
-
-		local base = price
-		local pool = entry.WeightPool
-		local low = type(pool) == "table" and tonumber(pool[1])
-		local high = type(pool) == "table" and tonumber(pool[2])
-		if low and high and low > 0 and high > 0 then
-			local weight = announcedKg or tonumber(fish.weight)
-			if weight and weight > 0 then
-				local middle = math.sqrt(low * high)
-				if math.abs(math.log(weight * 10 / middle)) < math.abs(math.log(weight / middle)) then
-					weight *= 10
-				end
-			else
-				weight = (low + high) / 2
-				if not warnedAverage then
-					warnedAverage = true
-					notify("Weight not found. Using average weight")
-				end
-			end
-			base = math.ceil(price * weight / high)
-		end
-
-		local multiplier = 1
-		local mutation = fish.mutation and mutationData[fish.mutation]
-		if type(mutation) == "table" and tonumber(mutation.PriceMultiply) then
-			multiplier = mutation.PriceMultiply
-		end
-		if fish.shiny then
-			multiplier *= 1.85
-		end
-		if fish.sparkling then
-			multiplier *= 1.85
-		end
-		return math.ceil(base * multiplier)
+	local function valueOf(item)
+		local ok, value = pcall(function()
+			local fishing = require(ReplicatedStorage.shared.modules.fishing)
+			return fishing:SellFish(localPlayer, item, true)
+		end)
+		return ok and tonumber(value) or nil
 	end
 
-	local function announcedWeight(object)
-		local nodes = object:GetDescendants()
-		table.insert(nodes, object)
-		for _, node in ipairs(nodes) do
-			if node:IsA("TextLabel") then
-				local found = string.match(string.lower(node.ContentText), "([%d][%d,%.]*)%s*kg")
-				if found then
-					return tonumber((found:gsub(",", "")))
-				end
+	local function startTracking()
+		tracker = {before = {}, gained = {}, ready = false}
+		local items = inventory()
+		if items then
+			tracker.ready = true
+			for key in pairs(items) do
+				tracker.before[key] = true
 			end
 		end
-		return nil
 	end
 
 	local function report()
-		Session.island.earning("money", earned, caught, priced)
+		if not tracker then
+			return
+		end
+		local items = tracker.ready and inventory()
+		if items then
+			for key, item in pairs(items) do
+				if not tracker.before[key] and not tracker.gained[key] then
+					local value = valueOf(item)
+					if value and value > 0 then
+						tracker.gained[key] = value
+					end
+				end
+			end
+		end
+		local total, count = 0, 0
+		for _, value in pairs(tracker.gained) do
+			total += value
+			count += 1
+		end
+		Session.island.earning("money", total, count, tracker.ready)
 	end
-
-	bind(playerGui.DescendantAdded, function(object)
-		if not before or object.Name ~= "catch" or not object.Parent or object.Parent.Name ~= "announcements" then
-			return
-		end
-		local pending = Session.pending
-		Session.pending = nil
-		if not pending or os.clock() - pending.time > 120 then
-			return
-		end
-		caught += 1
-		task.wait(0.3)
-		local value = valueOf(pending.fish, announcedWeight(object))
-		if value then
-			earned += value
-			priced = true
-		elseif earned == 0 then
-			priced = false
-		end
-		report()
-	end)
 
 	local function ownedRods()
 		local owned = {}
@@ -4051,6 +4045,7 @@ do
 		end
 		local since = os.clock()
 		while Session.alive and token == run do
+			report()
 			local hrp = localPlayer.Character and localPlayer.Character:FindFirstChild("HumanoidRootPart")
 			if hrp then
 				local stuck = os.clock() - math.max(since, Session.lastCatch or 0) >= 30 * 60
@@ -4118,8 +4113,7 @@ do
 		FishingState.AutoReel = true
 		AutoState.AutoSell = false
 		run += 1
-		earned, caught, priced = 0, 0, true
-		Session.pending = nil
+		startTracking()
 		Session.island.begin("money", "Money Farm")
 		report()
 		task.spawn(farm, run)
