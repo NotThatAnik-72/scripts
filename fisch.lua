@@ -4810,21 +4810,17 @@ end)
 	local function readQuest()
 		local ok, quest = pcall(function()
 			local main = playerGui.hud.deviceinset.quests.template.main
-			local heading, line = main.subtitle.ContentText, main.Line1.ContentText
+			local heading = main.subtitle.Text
+			local line = (main.Line1.Text:gsub("<[^>]->", ""))
 			if heading == "" or line == "" then
 				return nil
 			end
-			local area = nil
-			for word, place in pairs(keywords) do
+			for word, area in pairs(keywords) do
 				if string.find(heading, word, 1, true) then
-					area = place
-					break
+					return {line = line, area = area}
 				end
 			end
-			if not area and not string.find(heading, "Angler", 1, true) then
-				return nil
-			end
-			return {line = line, area = area}
+			return nil
 		end)
 		return ok and quest or nil
 	end
@@ -4834,20 +4830,23 @@ end)
 		return model, model and model:FindFirstChildOfClass("Humanoid"), model and model:FindFirstChild("HumanoidRootPart")
 	end
 
-	-- the caught tool whose name appears in the quest line
 	local function questFish(quest)
-		local best = nil
-		local line = string.lower(quest.line)
+		local wanted = string.lower(quest.line)
+		local partial = nil
 		for _, place in ipairs({localPlayer:FindFirstChildOfClass("Backpack"), localPlayer.Character}) do
 			for _, tool in ipairs(place and place:GetChildren() or {}) do
-				if tool:IsA("Tool") and not tool:FindFirstChild("events") and string.find(line, string.lower(tool.Name), 1, true) then
-					if not best or #tool.Name > #best.Name then
-						best = tool
+				if tool:IsA("Tool") and not tool:FindFirstChild("events") then
+					local name = string.lower(tool.Name)
+					if name == wanted then
+						return tool
+					end
+					if string.find(wanted, name, 1, true) and (not partial or #tool.Name > #partial.Name) then
+						partial = tool
 					end
 				end
 			end
 		end
-		return best
+		return partial
 	end
 
 	local function goTo(target)
@@ -4855,33 +4854,61 @@ end)
 		if not hrp then
 			return false
 		end
-		hrp.Anchored = true
 		hrp.CFrame = target
-		task.wait(1.5)
-		if hrp.Parent then
-			hrp.Anchored = false
-		end
+		task.wait(0.7)
 		return true
 	end
 
-	local function clickOption()
-		local button = nil
+	local function unequip()
+		local _, humanoid = character()
+		if humanoid then
+			humanoid:UnequipTools()
+		end
+	end
+
+	local function findPrompt(name)
 		for _ = 1, 30 do
+			local world = workspace:FindFirstChild("world")
+			local npcs = world and world:FindFirstChild("npcs")
+			local npc = (npcs and npcs:FindFirstChild(name)) or workspace:FindFirstChild(name)
+			local prompt = npc and npc:FindFirstChildWhichIsA("ProximityPrompt", true)
+			if prompt then
+				return prompt
+			end
+			task.wait(0.2)
+		end
+		return nil
+	end
+
+	local function holdPrompt(prompt)
+		prompt.HoldDuration = 0
+		prompt:InputHoldBegin()
+		task.wait(0.1)
+		prompt:InputHoldEnd()
+	end
+
+	local function clickOption()
+		local option = nil
+		for _ = 1, 20 do
 			local options = playerGui:FindFirstChild("options")
 			local safezone = options and options:FindFirstChild("safezone")
-			local choice = safezone and safezone:FindFirstChild("1option")
-			if choice then
-				button = choice:IsA("GuiButton") and choice or choice:FindFirstChildWhichIsA("GuiButton", true)
+			option = safezone and safezone:FindFirstChild("1option")
+			if option then
 				break
 			end
 			task.wait(0.1)
 		end
-		if not button then
+		if not option then
 			return false
 		end
+		local button = option:FindFirstChildWhichIsA("TextButton", true) or option:FindFirstChildWhichIsA("ImageButton", true) or option
 		if firesignal then
-			pcall(firesignal, button.MouseButton1Click)
-			pcall(firesignal, button.Activated)
+			pcall(function()
+				firesignal(button.MouseButton1Click)
+			end)
+			pcall(function()
+				firesignal(button.Activated)
+			end)
 		else
 			pcall(function()
 				local guiService = game:GetService("GuiService")
@@ -4894,91 +4921,111 @@ end)
 				guiService.SelectedObject = nil
 			end)
 		end
+		task.wait(0.3)
 		return true
 	end
 
-	local function talkTo(place)
-		if not goTo(place.talk) then
-			return false
-		end
-		local prompt = nil
-		for _ = 1, 20 do
-			local world = workspace:FindFirstChild("world")
-			local npcs = world and world:FindFirstChild("npcs")
-			local npc = (npcs and npcs:FindFirstChild(place.npc)) or workspace:FindFirstChild(place.npc)
-			prompt = npc and npc:FindFirstChildWhichIsA("ProximityPrompt", true)
-			if prompt then
-				break
-			end
-			task.wait(0.25)
-		end
+	local function visit(place)
+		unequip()
+		task.wait(0.3)
+		say("Going to " .. place.npc .. "...")
+		goTo(place.talk)
+		local prompt = findPrompt(place.npc)
 		if not prompt then
-			say("Could not find " .. place.npc)
-			return false
+			say(place.npc .. " not found. Retrying")
+			task.wait(2)
+			return nil
 		end
-		if fireproximityprompt then
-			prompt.HoldDuration = 0
-			fireproximityprompt(prompt)
-		else
-			firePromptFast(prompt)
-		end
-		task.wait(1)
-		clickOption()
-		task.wait(1.5)
-		return true
+		return prompt
 	end
 
 	local function work(token)
 		local function active()
 			return Session.alive and token == run
 		end
-		while active() do
+		local waited = 0
+		local function cycle()
 			local place = places[selected]
 			local quest = readQuest()
+
 			if not quest then
 				FishingState.AutoFishing = false
-				say("Getting a quest from " .. place.npc .. "...")
-				talkTo(place)
-				if active() and not readQuest() then
-					say("No quest yet. Trying again shortly")
-					task.wait(20)
+				local prompt = visit(place)
+				if not prompt or not active() then
+					return
 				end
-			else
-				place = places[quest.area or selected] or place
-				local fish = questFish(quest)
-				if fish then
-					FishingState.AutoFishing = false
-					say("Handing in " .. fish.Name .. "...")
+				say("Accepting quest...")
+				holdPrompt(prompt)
+				task.wait(1)
+				if not readQuest() then
+					if not clickOption() then
+						say("Dialog did not open. Retrying")
+					end
 					task.wait(1.5)
-					local _, humanoid = character()
-					if humanoid and goTo(place.talk) and fish.Parent then
-						humanoid:UnequipTools()
-						humanoid:EquipTool(fish)
-						task.wait(0.5)
-						talkTo(place)
-						if not fish.Parent then
-							completed += 1
-							notify("Angler quests completed: " .. completed)
-						else
-							say("Hand-in not accepted. Retrying")
-							task.wait(8)
-						end
-					end
-				else
-					local _, _, hrp = character()
-					if hrp and (hrp.Position - place.fish.Position).Magnitude > 25 then
-						FishingState.AutoFishing = false
-						say("Going to fish...")
-						goTo(place.fish)
-					end
-					if active() then
-						if not playerGui:FindFirstChild("reel") then
-							equipRod()
-						end
-						FishingState.AutoFishing = true
-						say("Fishing: " .. quest.line)
-					end
 				end
+				if not readQuest() then
+					say("Quest not readable yet. Retrying")
+					task.wait(5)
+				end
+				return
+			end
+
+			place = places[quest.area] or place
+			local fish = questFish(quest)
+			if not fish then
+				local _, _, hrp = character()
+				if hrp and (hrp.Position - place.fish.Position).Magnitude > 25 then
+					FishingState.AutoFishing = false
+					unequip()
+					say("Going to fish for " .. quest.line .. "...")
+					goTo(place.fish)
+					task.wait(0.5)
+				end
+				if active() then
+					if not playerGui:FindFirstChild("reel") then
+						equipRod()
+					end
+					FishingState.AutoFishing = true
+					waited += 1
+					say("Fishing for " .. quest.line .. " (" .. waited .. "s)")
+				end
+				return
+			end
+
+			waited = 0
+			FishingState.AutoFishing = false
+			task.wait(0.5)
+			say("Got " .. fish.Name .. ". Returning...")
+			local prompt = visit(place)
+			if not prompt or not active() or not fish.Parent then
+				return
+			end
+			local _, humanoid = character()
+			if not humanoid then
+				return
+			end
+			humanoid:EquipTool(fish)
+			task.wait(0.5)
+			say("Submitting quest...")
+			holdPrompt(prompt)
+			task.wait(1)
+			clickOption()
+			task.wait(1.5)
+			if not fish.Parent then
+				completed += 1
+				notify("Angler quests completed: " .. completed)
+			else
+				say("Hand-in not accepted. Retrying")
+				task.wait(5)
+			end
+		end
+
+		while active() do
+			local ok, problem = pcall(cycle)
+			if not ok then
+				warn("Angler: " .. tostring(problem))
+				say("Error: " .. string.sub(tostring(problem), -60))
+				task.wait(3)
 			end
 			task.wait(1)
 		end
@@ -5109,17 +5156,12 @@ end)
 		board.Parent = playerGui
 		local label = Instance.new("TextLabel")
 		label.Size = UDim2.new(1, 0, 1, 0)
-		label.BackgroundColor3 = Color3.new(0, 0, 0)
-		label.BackgroundTransparency = 0.2
+		label.BackgroundTransparency = 1
 		label.TextColor3 = Color3.new(1, 1, 1)
+		label.TextStrokeTransparency = 0.4
 		label.Font = Enum.Font.GothamBold
-		label.TextSize = 12
+		label.TextSize = 13
 		label.Parent = board
-		Instance.new("UICorner", label).CornerRadius = UDim.new(0, 10)
-		local stroke = Instance.new("UIStroke", label)
-		stroke.Color = Color3.fromRGB(255, 70, 140)
-		stroke.Thickness = 1.5
-		stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
 		marks[zone] = board
 		return board
 	end
