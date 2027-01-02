@@ -5120,7 +5120,7 @@ end)
 	}
 
 	local function spotFor(name, place)
-		local saved = Session.getSpot and Session.getSpot(name)
+		local saved = Session.getSpot and (Session.getSpot(name) or (fishSpots[string.lower(name)] and Session.getSpot("Moosewood Saltwater")))
 		if saved then
 			return saved, false
 		end
@@ -5131,7 +5131,7 @@ end)
 		return place.fish, false
 	end
 
-	-- turn toward the nearest open water
+	-- walk to the edge of the ground on the most open side and face it
 	local function faceWater()
 		local model, _, hrp = character()
 		if not hrp then
@@ -5139,19 +5139,65 @@ end)
 		end
 		local params = RaycastParams.new()
 		params.FilterType = Enum.RaycastFilterType.Exclude
-		params.FilterDescendantsInstances = {model}
+		local ignored = {}
+		for _, player in ipairs(Players:GetPlayers()) do
+			if player.Character then
+				table.insert(ignored, player.Character)
+			end
+		end
+		params.FilterDescendantsInstances = ignored
 		params.IgnoreWater = false
-		for _, distance in ipairs({14, 22, 32}) do
-			for turn = 0, 15 do
-				local angle = turn * math.pi / 8
-				local direction = Vector3.new(math.cos(angle), 0, math.sin(angle))
-				local hit = workspace:Raycast(hrp.Position + direction * distance + Vector3.new(0, 4, 0), Vector3.new(0, -40, 0), params)
-				if hit and (hit.Material == Enum.Material.Water or string.find(string.lower(hit.Instance.Name), "water", 1, true)) then
-					hrp.CFrame = CFrame.lookAt(hrp.Position, hrp.Position + direction)
-					return
+
+		local origin = hrp.Position
+		local function ground(position)
+			return workspace:Raycast(position + Vector3.new(0, 12, 0), Vector3.new(0, -60, 0), params)
+		end
+		local below = ground(origin)
+		local floor = below and below.Position.Y or (origin.Y - 3)
+
+		local function isOpen(hit)
+			return not hit or hit.Material == Enum.Material.Water
+				or string.find(string.lower(hit.Instance.Name), "water", 1, true) ~= nil
+				or hit.Position.Y < floor - 4
+		end
+
+		local best, bestScore, bestEdge = nil, 0, nil
+		for turn = 0, 23 do
+			local angle = turn * math.pi / 12
+			local direction = Vector3.new(math.cos(angle), 0, math.sin(angle))
+			local edge = nil
+			for distance = 3, 30, 3 do
+				if isOpen(ground(origin + direction * distance)) then
+					edge = distance
+					break
+				end
+			end
+			if edge then
+				local open = 0
+				for extra = 0, 36, 4 do
+					if isOpen(ground(origin + direction * (edge + extra))) then
+						open += 1
+					end
+				end
+				local score = open * 10 - edge
+				if score > bestScore then
+					best, bestScore, bestEdge = direction, score, edge
 				end
 			end
 		end
+
+		if best then
+			local stand = origin + best * math.max(bestEdge - 4, 0)
+			local under = ground(stand)
+			if under and not isOpen(under) then
+				stand = Vector3.new(stand.X, under.Position.Y + 3, stand.Z)
+			else
+				stand = origin
+			end
+			hrp.CFrame = CFrame.lookAt(stand, stand + best)
+			return stand
+		end
+		return nil
 	end
 
 	local function work(token)
@@ -5159,6 +5205,7 @@ end)
 			return Session.alive and token == run
 		end
 		local misses, lastHook = 0, Session.lastCatch
+		local standing, standingFor = nil, nil
 		local bagFailed = {}
 		local refusals = 0
 		target = nil
@@ -5285,15 +5332,15 @@ end)
 			-- 4. not owned: catch it
 			local _, _, hrp = character()
 			local spot, turnToWater = spotFor(target, place)
-			if hrp and (hrp.Position - spot.Position).Magnitude > 25 then
+			local here = standingFor == target and standing or spot.Position
+			if hrp and (hrp.Position - here).Magnitude > 25 or standingFor ~= target then
 				cancelFishing()
 				misses = 0
 				say("Going to fish for " .. target .. "...")
 				goTo(spot)
 				task.wait(0.8)
-				if turnToWater then
-					faceWater()
-				end
+				standing = turnToWater and faceWater() or spot.Position
+				standingFor = target
 			end
 			if Session.lastCatch ~= lastHook then
 				lastHook = Session.lastCatch
