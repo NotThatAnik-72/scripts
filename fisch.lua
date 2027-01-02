@@ -4835,12 +4835,12 @@ end)
 		local partial = nil
 		for _, place in ipairs({localPlayer:FindFirstChildOfClass("Backpack"), localPlayer.Character}) do
 			for _, tool in ipairs(place and place:GetChildren() or {}) do
-				if tool:IsA("Tool") and not tool:FindFirstChild("events") then
+				if tool:IsA("Tool") then
 					local name = string.lower(tool.Name)
 					if name == wanted then
 						return tool
 					end
-					if string.find(wanted, name, 1, true) and (not partial or #tool.Name > #partial.Name) then
+					if not string.find(name, "rod$") and string.find(wanted, name, 1, true) and (not partial or #tool.Name > #partial.Name) then
 						partial = tool
 					end
 				end
@@ -4941,6 +4941,92 @@ end)
 
 	local target = nil
 	local caughtTarget = false
+	local castThread = nil
+
+	local function heldRod()
+		local model = localPlayer.Character
+		for _, child in ipairs(model and model:GetChildren() or {}) do
+			if child:IsA("Tool") and child:FindFirstChild("events") and child.events:FindFirstChild("castAsync") then
+				return child
+			end
+		end
+		return nil
+	end
+
+	local function stopCasting()
+		if castThread then
+			pcall(task.cancel, castThread)
+			castThread = nil
+		end
+	end
+
+	local function cancelFishing()
+		FishingState.AutoFishing = false
+		stopCasting()
+		local rod = heldRod()
+		pcall(function()
+			local reel = playerGui:FindFirstChild("reel")
+			if reel then
+				reel:Destroy()
+			end
+			local hud = playerGui:FindFirstChild("hud")
+			if hud then
+				hud.Enabled = true
+			end
+		end)
+		if rod and rod.events:FindFirstChild("reset") then
+			pcall(function()
+				rod.events.reset:FireServer()
+			end)
+		end
+		unequip()
+	end
+
+	local function startCasting()
+		if castThread then
+			return
+		end
+		castThread = task.spawn(function()
+			while Session.alive and before do
+				local rod = heldRod()
+				if not rod then
+					task.wait(0.5)
+					continue
+				end
+				local shake = playerGui:FindFirstChild("shakeui")
+				local reel = playerGui:FindFirstChild("reel")
+				if (not shake or not shake.Enabled) and (not reel or not reel.Enabled) then
+					if rod.events:FindFirstChild("reset") then
+						pcall(function()
+							rod.events.reset:FireServer()
+						end)
+					end
+					task.wait(0.1)
+					pcall(function()
+						ReplicatedStorage.packages.Net["RF/FishingRod/Cast"]:InvokeServer(99.5, false, true)
+					end)
+					task.wait(1.05)
+				end
+				shake = playerGui:FindFirstChild("shakeui")
+				if shake and shake.Enabled then
+					local safezone = shake:FindFirstChild("safezone")
+					local button = safezone and safezone:FindFirstChild("button")
+					local scale = button and button.Visible and button:FindFirstChildOfClass("UIScale")
+					if scale then
+						local first = scale.Scale
+						task.wait(0.05)
+						if math.abs(scale.Scale - first) < 0.01 and scale.Scale > 0.9 then
+							pcall(function()
+								ReplicatedStorage.packages.Net["RE/LureShake/Shake"]:FireServer()
+							end)
+							task.wait(0.15)
+						end
+					end
+				end
+				task.wait(0.1)
+			end
+		end)
+	end
 
 	local function fishIn(line)
 		local ok, library = pcall(function()
@@ -5022,7 +5108,7 @@ end)
 		end
 
 		local function takeQuest(place)
-			FishingState.AutoFishing = false
+			cancelFishing()
 			local prompt = visit(place)
 			if not prompt or not active() then
 				return
@@ -5042,7 +5128,7 @@ end)
 		end
 
 		local function handIn(place, quest)
-			FishingState.AutoFishing = false
+			cancelFishing()
 			task.wait(0.5)
 			say("Got " .. (target or "the fish") .. ". Claiming reward...")
 			local prompt = visit(place)
@@ -5105,19 +5191,22 @@ end)
 
 			local _, _, hrp = character()
 			if hrp and (hrp.Position - place.fish.Position).Magnitude > 25 then
-				FishingState.AutoFishing = false
-				unequip()
+				cancelFishing()
 				say("Going to fish for " .. target .. "...")
 				goTo(place.fish)
 				task.wait(0.5)
 			end
 			if active() then
-				if not playerGui:FindFirstChild("reel") then
+				if not heldRod() then
 					equipRod()
 				end
+				FishingState.AutoCast = false
+				FishingState.AutoShake = false
+				FishingState.AutoReel = true
 				FishingState.AutoFishing = true
+				startCasting()
 				waited += 1
-				say("Fishing for " .. target .. " (" .. waited .. "s)")
+				say("Need " .. quest.line .. " (" .. waited .. ")")
 			end
 		end
 
@@ -5135,6 +5224,10 @@ end)
 	local function stop()
 		run += 1
 		if before then
+			if castThread then
+				pcall(task.cancel, castThread)
+				castThread = nil
+			end
 			FishingState.AutoFishing = before.fishing
 			FishingState.AutoCast = before.cast
 			FishingState.AutoShake = before.shake
