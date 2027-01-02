@@ -5004,16 +5004,42 @@ end)
 		return best
 	end
 
+	-- also matches mutated copies such as "Shiny Red Snapper"
+	local function sameFish(text, wanted)
+		local original = text
+		text, wanted = string.lower(text), string.lower(wanted)
+		if text == wanted then
+			return true
+		end
+		local ok, otherFish = pcall(function()
+			return require(ReplicatedStorage.shared.modules.library.fish)[original] ~= nil
+		end)
+		return not (ok and otherFish) and string.sub(text, -(#wanted + 1)) == " " .. wanted
+	end
+
 	local function inventoryCount(name)
 		local total = 0
 		pcall(function()
 			local controller = require(ReplicatedStorage.client.legacyControllers.DataController)
 			for _, item in pairs(controller.InventoryReplicator:Index({"Inventory"})) do
-				if type(item) == "table" and item.name and string.lower(item.name) == string.lower(name) then
-					total += tonumber(item.sub and item.sub.Stack) or 1
+				if type(item) == "table" then
+					local itemName = item.name or item.id
+					if type(itemName) == "string" and sameFish(itemName, name) then
+						total += tonumber(item.sub and item.sub.Stack) or 1
+					end
 				end
 			end
 		end)
+		if total == 0 then
+			pcall(function()
+				for _, entry in ipairs(ReplicatedStorage.playerstats[localPlayer.Name].Inventory:GetChildren()) do
+					local stored = entry:IsA("StringValue") and entry.Value or entry.Name
+					if sameFish(stored, name) then
+						total += 1
+					end
+				end
+			end)
+		end
 		return total
 	end
 
@@ -5050,42 +5076,167 @@ end)
 		end
 	end)
 
-	local function fishTool(name)
-		for _, place in ipairs({localPlayer.Character, localPlayer:FindFirstChildOfClass("Backpack")}) do
-			for _, tool in ipairs(place and place:GetChildren() or {}) do
-				if tool:IsA("Tool") and string.lower(tool.Name) == string.lower(name) then
-					return tool
+	local need = {shiny = false, sparkling = false, mutation = nil}
+
+	-- what the quest line asks for besides the fish itself
+	local function readNeed(line)
+		local lower = " " .. string.lower(line) .. " "
+		need.shiny = string.find(lower, " shiny ", 1, true) ~= nil
+		need.sparkling = string.find(lower, " sparkling ", 1, true) ~= nil
+		need.mutation = nil
+		pcall(function()
+			for name in pairs(require(ReplicatedStorage.shared.modules.library.mutations)) do
+				if type(name) == "string" and string.find(lower, " " .. string.lower(name) .. " ", 1, true) then
+					need.mutation = name
 				end
 			end
+		end)
+	end
+
+	-- inventory copies that fit the quest, plainest first so rare ones are kept
+	local function ownedCopies(name)
+		local copies = {}
+		pcall(function()
+			local controller = require(ReplicatedStorage.client.legacyControllers.DataController)
+			for key, item in pairs(controller.InventoryReplicator:Index({"Inventory"})) do
+				local itemName = type(item) == "table" and (item.name or item.id)
+				if type(itemName) == "string" and sameFish(itemName, name) then
+					local sub = item.sub or {}
+					local fits = not sub.Favourited and not sub.Favorited
+						and (not need.shiny or sub.Shiny) and (not need.sparkling or sub.Sparkling)
+						and (not need.mutation or sub.Mutation == need.mutation)
+					if fits then
+						local rank = (sub.Mutation and 4 or 0) + (sub.Shiny and 2 or 0) + (sub.Sparkling and 1 or 0)
+						table.insert(copies, {key = tostring(key), rank = rank, weight = tonumber(sub.Weight) or 0})
+					end
+				end
+			end
+		end)
+		table.sort(copies, function(x, y)
+			if x.rank == y.rank then
+				return x.weight < y.weight
+			end
+			return x.rank < y.rank
+		end)
+		return copies
+	end
+
+	local function linkName(tool)
+		local link = tool:FindFirstChild("link")
+		if link and link:IsA("ObjectValue") and link.Value then
+			return link.Value.Name
+		elseif link and link:IsA("StringValue") then
+			return link.Value
 		end
 		return nil
 	end
 
-	-- the fish is in the bag but not a tool yet: tap it in the inventory window
+	local function fishTool(name)
+		local tools = {}
+		for _, place in ipairs({localPlayer.Character, localPlayer:FindFirstChildOfClass("Backpack")}) do
+			for _, tool in ipairs(place and place:GetChildren() or {}) do
+				if tool:IsA("Tool") and not string.find(string.lower(tool.Name), "rod$") then
+					table.insert(tools, tool)
+				end
+			end
+		end
+		for _, copy in ipairs(ownedCopies(name)) do
+			for _, tool in ipairs(tools) do
+				if linkName(tool) == copy.key then
+					return tool
+				end
+			end
+		end
+		local best, bestRank = nil, math.huge
+		for _, tool in ipairs(tools) do
+			local linked = linkName(tool)
+			if sameFish(tool.Name, name) or (linked and sameFish(linked, name)) then
+				local lower = string.lower(tool.Name)
+				local fits = (not need.shiny or string.find(lower, "shiny", 1, true))
+					and (not need.sparkling or string.find(lower, "sparkling", 1, true))
+					and (not need.mutation or string.find(lower, string.lower(need.mutation), 1, true))
+				local rank = #lower
+				if (fits or lower == string.lower(name)) and rank < bestRank then
+					best, bestRank = tool, rank
+				end
+			end
+		end
+		return best
+	end
+
+	local function pressButton(button)
+		if firesignal then
+			pcall(firesignal, button.MouseButton1Click)
+			pcall(firesignal, button.Activated)
+		elseif getconnections then
+			pcall(function()
+				for _, connection in ipairs(getconnections(button.MouseButton1Click)) do
+					connection:Fire()
+				end
+				for _, connection in ipairs(getconnections(button.Activated)) do
+					connection:Fire()
+				end
+			end)
+		elseif VirtualInputManager then
+			pcall(function()
+				local inset = game:GetService("GuiService"):GetGuiInset()
+				local center = button.AbsolutePosition + button.AbsoluteSize / 2 + inset
+				VirtualInputManager:SendMouseButtonEvent(center.X, center.Y, 0, true, game, 0)
+				task.wait(0.05)
+				VirtualInputManager:SendMouseButtonEvent(center.X, center.Y, 0, false, game, 0)
+			end)
+		end
+	end
+
+	-- open the bag, filter it by name and tap the fish
 	local function tapInBag(name)
-		local wanted = string.lower(name)
+		local window, search, oldText = nil, nil, nil
+		pcall(function()
+			window = playerGui.hud.safezone.backpack
+		end)
+		local wasVisible = window and window.Visible
+		if window then
+			window.Visible = true
+			task.wait(0.4)
+			search = window:FindFirstChildWhichIsA("TextBox", true)
+			if search then
+				oldText = search.Text
+				search.Text = name
+				task.wait(0.6)
+			end
+		end
+		local tried = 0
 		for _, object in ipairs(playerGui:GetDescendants()) do
-			if object:IsA("TextLabel") and string.lower(object.ContentText) == wanted then
+			if (object:IsA("TextLabel") or object:IsA("TextButton")) and sameFish(object.ContentText, name) then
 				local button, inBag = nil, false
-				local parent = object.Parent
+				local parent = object
 				while parent and parent ~= playerGui do
 					if not button and parent:IsA("GuiButton") then
 						button = parent
 					end
-					if string.find(string.lower(parent.Name), "backpack", 1, true) or string.find(string.lower(parent.Name), "inventory", 1, true) then
+					local lower = string.lower(parent.Name)
+					if string.find(lower, "backpack", 1, true) or string.find(lower, "inventory", 1, true) then
 						inBag = true
 					end
 					parent = parent.Parent
 				end
-				if button and inBag and firesignal then
-					pcall(firesignal, button.MouseButton1Click)
-					pcall(firesignal, button.Activated)
+				if button and inBag then
+					pressButton(button)
 					task.wait(0.8)
-					return fishTool(name)
+					tried += 1
+					if fishTool(name) or tried >= 3 then
+						break
+					end
 				end
 			end
 		end
-		return nil
+		if search then
+			search.Text = oldText
+		end
+		if window then
+			window.Visible = wasVisible
+		end
+		return fishTool(name)
 	end
 
 	local function holdFish(name)
@@ -5094,39 +5245,40 @@ end)
 			return nil
 		end
 		local tool = fishTool(name)
-		if not tool and inventoryCount(name) > 0 then
+		if not tool and #ownedCopies(name) > 0 then
 			tool = tapInBag(name)
 		end
 		if not tool then
 			return nil
 		end
-		if tool.Parent ~= localPlayer.Character then
-			humanoid:UnequipTools()
-			humanoid:EquipTool(tool)
+		for _ = 1, 3 do
+			if tool.Parent == localPlayer.Character then
+				return tool
+			end
+			pcall(function()
+				humanoid:UnequipTools()
+				humanoid:EquipTool(tool)
+			end)
 			task.wait(0.5)
 		end
 		return tool.Parent == localPlayer.Character and tool or nil
 	end
 
-	local fishSpots = {
-		["snook"] = Vector3.new(390, 133, 345),
-		["pike"] = Vector3.new(390, 133, 345),
-		["red snapper"] = Vector3.new(390, 133, 345),
-		["eel"] = Vector3.new(390, 133, 345),
-		["whisker bill"] = Vector3.new(390, 133, 345),
-		["anchovy"] = Vector3.new(130, 135, 630),
-		["flounder"] = Vector3.new(285, 133, 215),
-		["yellowfin tuna"] = Vector3.new(705, 136, 340),
-	}
+	local dock = Vector3.new(358.6, 133.6, 236.1)
+	local dockSpot = CFrame.lookAt(dock, dock + Vector3.new(1, 0, 0))
+	local fishSpots = {}
+	for _, name in ipairs({"snook", "pike", "red snapper", "eel", "whisker bill", "anchovy", "flounder", "yellowfin tuna"}) do
+		fishSpots[name] = dockSpot
+	end
 
 	local function spotFor(name, place)
 		local saved = Session.getSpot and (Session.getSpot(name) or (fishSpots[string.lower(name)] and Session.getSpot("Moosewood Saltwater")))
 		if saved then
 			return saved, false
 		end
-		local position = fishSpots[string.lower(name)]
-		if position then
-			return CFrame.new(position + Vector3.new(0, 3, 0)), true
+		local spot = fishSpots[string.lower(name)]
+		if spot then
+			return spot, false
 		end
 		return place.fish, false
 	end
@@ -5205,8 +5357,9 @@ end)
 			return Session.alive and token == run
 		end
 		local misses, lastHook = 0, Session.lastCatch
+		local quietSince = os.clock()
 		local standing, standingFor = nil, nil
-		local bagFailed = {}
+		local askedFor = nil
 		local refusals = 0
 		target = nil
 
@@ -5258,7 +5411,7 @@ end)
 		-- 2. hand the held fish to the angler
 		local function submit(place, quest, tool)
 			cancelFishing()
-			local held = holdFish(tool.Name)
+			local held = holdFish(target)
 			if not held then
 				say("Could not hold " .. tool.Name .. ". Retrying")
 				task.wait(2)
@@ -5286,7 +5439,7 @@ end)
 			if not held.Parent or not now or now.line ~= quest.line then
 				completed += 1
 				refusals = 0
-				bagFailed = {}
+				askedFor = nil
 				notify("Angler quests completed: " .. completed)
 				unequip()
 				countdown(5)
@@ -5313,15 +5466,45 @@ end)
 			local place = places[quest.area] or places[selected]
 			target = fishIn(quest.line) or quest.line
 
-			-- 3. already owned: equip and submit
+			-- 3. already owned: equip and submit, never fish for it again
+			readNeed(quest.line)
 			local tool = fishTool(target)
-			if not tool and not bagFailed[target] and inventoryCount(target) > 0 then
+			if not tool and #ownedCopies(target) > 0 then
 				cancelFishing()
 				say(target .. " is in your bag. Taking it out...")
 				tool = holdFish(target)
 				if not tool then
-					bagFailed[target] = true
-					notify("Could not take " .. target .. " out of the bag. Catching one")
+					say("Trying to hand it in from the bag...")
+					local prompt = visit(place)
+					if prompt then
+						holdPrompt(prompt)
+						for _ = 1, 4 do
+							task.wait(1)
+							if not clickOption() then
+								break
+							end
+						end
+						task.wait(1.5)
+					end
+					local now = readQuest()
+					if prompt and (not now or now.line ~= quest.line) then
+						completed += 1
+						notify("Angler quests completed: " .. completed)
+						countdown(5)
+						return
+					end
+					if askedFor ~= target then
+						askedFor = target
+						notify("Put " .. target .. " in your hotbar to continue")
+					end
+					for left = 20, 1, -1 do
+						if not active() or fishTool(target) then
+							break
+						end
+						say("Put " .. target .. " in your hotbar (" .. left .. ")")
+						task.wait(1)
+					end
+					return
 				end
 			end
 			if tool then
@@ -5338,11 +5521,19 @@ end)
 				misses = 0
 				say("Going to fish for " .. target .. "...")
 				goTo(spot)
+				quietSince = os.clock()
 				task.wait(0.8)
 				standing = turnToWater and faceWater() or spot.Position
 				standingFor = target
 			end
+			if hookCalls > 0 and os.clock() - quietSince > 180 then
+				quietSince = os.clock()
+				standingFor = nil
+				notify("No bites for 3 minutes. Restarting the spot")
+				return
+			end
 			if Session.lastCatch ~= lastHook then
+				quietSince = os.clock()
 				lastHook = Session.lastCatch
 				misses += 1
 				if misses == 15 then
