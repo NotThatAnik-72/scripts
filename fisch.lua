@@ -5342,6 +5342,74 @@ end)
 		fishSpots[name] = dockSpot
 	end
 
+	local function library(module)
+		local ok, result = pcall(function()
+			return require(ReplicatedStorage.shared.modules.library[module])
+		end)
+		return (ok and type(result) == "table") and result or {}
+	end
+
+	local function ownedBaits()
+		local owned = {}
+		pcall(function()
+			for _, child in ipairs(playerGui.hud.safezone.equipment.bait.scroll.safezone:GetChildren()) do
+				if child:IsA("GuiObject") then
+					owned[child.Name] = true
+				end
+			end
+		end)
+		local baits = library("bait")
+		pcall(function()
+			for _, entry in ipairs(ReplicatedStorage.playerstats[localPlayer.Name].Inventory:GetChildren()) do
+				local name = entry:IsA("StringValue") and entry.Value or entry.Name
+				if baits[name] then
+					owned[name] = true
+				end
+			end
+		end)
+		pcall(function()
+			local controller = require(ReplicatedStorage.client.legacyControllers.DataController)
+			for _, item in pairs(controller.InventoryReplicator:Index({"Inventory"})) do
+				if type(item) == "table" and item.name and baits[item.name] then
+					owned[item.name] = true
+				end
+			end
+		end)
+		return owned
+	end
+
+	-- the fish's favourite bait if owned, otherwise the owned bait with the most luck
+	local function equipBait(fishName)
+		local owned = ownedBaits()
+		local entry = library("fish")[fishName] or {}
+		local choice = nil
+		for _, key in ipairs({"FavouriteBait", "FavoriteBait", "PreferredBait", "Bait"}) do
+			local wanted = entry[key]
+			if type(wanted) == "string" and owned[wanted] then
+				choice = wanted
+				break
+			end
+		end
+		if not choice then
+			local baits, best = library("bait"), -math.huge
+			for name in pairs(owned) do
+				local data = baits[name]
+				if type(data) == "table" then
+					local score = (tonumber(data.Luck) or 0) + (tonumber(data.PreferredLuck) or 0) + (tonumber(data.UniversalLuck) or 0) + (tonumber(data.Resilience) or 0)
+					if score > best then
+						choice, best = name, score
+					end
+				end
+			end
+		end
+		if choice then
+			pcall(function()
+				ReplicatedStorage.packages.Net["RE/Bait/Equip"]:FireServer(choice)
+			end)
+		end
+		return choice
+	end
+
 	local function spotFor(name, place)
 		local saved = Session.getSpot and (Session.getSpot(name) or (fishSpots[string.lower(name)] and Session.getSpot("Moosewood Saltwater")))
 		if saved then
@@ -5427,9 +5495,10 @@ end)
 		local function active()
 			return Session.alive and token == run
 		end
-		local misses, lastHook = 0, Session.lastCatch
+		local lastHook = Session.lastCatch
 		local quietSince = os.clock()
 		local standing, standingFor = nil, nil
+		local baitFor, baitName = nil, nil
 		local askedFor = nil
 		local refusals = 0
 		target = nil
@@ -5602,7 +5671,6 @@ end)
 			local here = standingFor == target and standing or spot.Position
 			if hrp and (hrp.Position - here).Magnitude > 25 or standingFor ~= target then
 				cancelFishing()
-				misses = 0
 				say("Going to fish for " .. target .. "...")
 				goTo(spot)
 				quietSince = os.clock()
@@ -5619,12 +5687,13 @@ end)
 			if Session.lastCatch ~= lastHook then
 				quietSince = os.clock()
 				lastHook = Session.lastCatch
-				misses += 1
-				if misses == 15 then
-					notify("No " .. target .. " yet. Save a spot named " .. target)
-				end
 			end
 			if active() then
+				if baitFor ~= target then
+					baitFor = target
+					baitName = equipBait(target)
+					task.wait(0.3)
+				end
 				if not heldRod() then
 					equipRod()
 				end
@@ -5632,7 +5701,7 @@ end)
 				FishingState.AutoShake = true
 				FishingState.AutoReel = true
 				FishingState.AutoFishing = true
-				say("Fishing for " .. target)
+				say("Fishing for " .. target .. (baitName and (" with " .. baitName) or ""))
 			end
 		end
 
