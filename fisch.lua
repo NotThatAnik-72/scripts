@@ -4939,84 +4939,185 @@ end)
 		return prompt
 	end
 
+	local target = nil
+	local caughtTarget = false
+
+	local function fishIn(line)
+		local ok, library = pcall(function()
+			return require(ReplicatedStorage.shared.modules.library.fish)
+		end)
+		if not ok or type(library) ~= "table" then
+			return nil
+		end
+		local lower, best = string.lower(line), nil
+		for name in pairs(library) do
+			if type(name) == "string" and string.find(lower, string.lower(name), 1, true) and (not best or #name > #best) then
+				best = name
+			end
+		end
+		return best
+	end
+
+	local function inventoryCount(name)
+		local total = 0
+		pcall(function()
+			local controller = require(ReplicatedStorage.client.legacyControllers.DataController)
+			for _, item in pairs(controller.InventoryReplicator:Index({"Inventory"})) do
+				if type(item) == "table" and item.name and string.lower(item.name) == string.lower(name) then
+					total += tonumber(item.sub and item.sub.Stack) or 1
+				end
+			end
+		end)
+		return total
+	end
+
+	local function progressDone(line)
+		local have, need = string.match(line, "(%d+)%s*/%s*(%d+)")
+		return have ~= nil and tonumber(need) > 0 and tonumber(have) >= tonumber(need)
+	end
+
+	local function waitText()
+		local found = nil
+		pcall(function()
+			for _, object in ipairs(playerGui.options:GetDescendants()) do
+				if object:IsA("TextLabel") or object:IsA("TextButton") then
+					local text = string.lower(object.Text)
+					local minutes, seconds = string.match(text, "(%d+):(%d%d)")
+					local spoken = string.match(text, "(%d+)%s*min")
+					if minutes then
+						found = tonumber(minutes) * 60 + tonumber(seconds)
+					elseif spoken then
+						found = tonumber(spoken) * 60
+					end
+				end
+			end
+		end)
+		return found
+	end
+
+	bind(playerGui.ChildRemoved, function(child)
+		local pending = Session.pending
+		if before and target and child.Name == "reel" and pending and pending.fish then
+			if string.lower(pending.fish.name) == string.lower(target) then
+				caughtTarget = true
+			end
+		end
+	end)
+
 	local function work(token)
 		local function active()
 			return Session.alive and token == run
 		end
-		local waited = 0
-		local function cycle()
-			local place = places[selected]
-			local quest = readQuest()
+		local waited, failed, ignoreOwned = 0, 0, 0
+		target, caughtTarget = nil, false
 
-			if not quest then
-				FishingState.AutoFishing = false
-				local prompt = visit(place)
-				if not prompt or not active() then
+		local function countdown(seconds)
+			for left = seconds, 1, -1 do
+				if not active() or readQuest() then
 					return
 				end
-				say("Accepting quest...")
-				holdPrompt(prompt)
+				say(string.format("Angler cooldown. Checking again in %d:%02d", math.floor(left / 60), left % 60))
 				task.wait(1)
-				if not readQuest() then
-					if not clickOption() then
-						say("Dialog did not open. Retrying")
-					end
-					task.wait(1.5)
-				end
-				if not readQuest() then
-					say("Quest not readable yet. Retrying")
-					task.wait(5)
-				end
-				return
 			end
+		end
 
-			place = places[quest.area] or place
-			local fish = questFish(quest)
-			if not fish then
-				local _, _, hrp = character()
-				if hrp and (hrp.Position - place.fish.Position).Magnitude > 25 then
-					FishingState.AutoFishing = false
-					unequip()
-					say("Going to fish for " .. quest.line .. "...")
-					goTo(place.fish)
-					task.wait(0.5)
-				end
-				if active() then
-					if not playerGui:FindFirstChild("reel") then
-						equipRod()
-					end
-					FishingState.AutoFishing = true
-					waited += 1
-					say("Fishing for " .. quest.line .. " (" .. waited .. "s)")
-				end
-				return
-			end
-
-			waited = 0
+		local function takeQuest(place)
 			FishingState.AutoFishing = false
-			task.wait(0.5)
-			say("Got " .. fish.Name .. ". Returning...")
 			local prompt = visit(place)
-			if not prompt or not active() or not fish.Parent then
+			if not prompt or not active() then
 				return
 			end
-			local _, humanoid = character()
-			if not humanoid then
-				return
-			end
-			humanoid:EquipTool(fish)
-			task.wait(0.5)
-			say("Submitting quest...")
+			say("Asking for a quest...")
 			holdPrompt(prompt)
 			task.wait(1)
-			clickOption()
-			task.wait(1.5)
-			if not fish.Parent then
+			if not readQuest() then
+				clickOption()
+				task.wait(1.5)
+			end
+			if readQuest() then
+				target, caughtTarget, failed, waited, ignoreOwned = nil, false, 0, 0, 0
+			else
+				countdown(math.clamp(waitText() or 60, 10, 3600))
+			end
+		end
+
+		local function handIn(place, quest)
+			FishingState.AutoFishing = false
+			task.wait(0.5)
+			say("Got " .. (target or "the fish") .. ". Claiming reward...")
+			local prompt = visit(place)
+			if not prompt or not active() then
+				return
+			end
+			local tool = questFish({line = target or quest.line})
+			local _, humanoid = character()
+			if tool and humanoid then
+				humanoid:EquipTool(tool)
+				task.wait(0.5)
+			end
+			local owned = target and inventoryCount(target) or 0
+			holdPrompt(prompt)
+			for _ = 1, 3 do
+				task.wait(1)
+				if not clickOption() then
+					break
+				end
+			end
+			task.wait(2)
+			local now = readQuest()
+			local accepted = not now or now.line ~= quest.line or (tool ~= nil and not tool.Parent) or (target ~= nil and inventoryCount(target) < owned)
+			if accepted then
 				completed += 1
 				notify("Angler quests completed: " .. completed)
-			else
-				say("Hand-in not accepted. Retrying")
-				task.wait(5)
+				target, caughtTarget, failed = nil, false, 0
+				unequip()
+				countdown(30)
+				return
+			end
+			failed += 1
+			say("Reward not given yet. Retrying")
+			if failed >= 3 then
+				failed = 0
+				caughtTarget = false
+				ignoreOwned = target and inventoryCount(target) or 0
+			end
+			task.wait(3)
+		end
+
+		local function cycle()
+			local quest = readQuest()
+			if not quest then
+				takeQuest(places[selected])
+				return
+			end
+
+			local place = places[quest.area] or places[selected]
+			target = fishIn(quest.line) or target or quest.line
+
+			local ready = progressDone(quest.line) or caughtTarget or inventoryCount(target) > ignoreOwned
+			if not ready and ignoreOwned == 0 then
+				ready = questFish({line = target}) ~= nil
+			end
+			if ready then
+				handIn(place, quest)
+				return
+			end
+
+			local _, _, hrp = character()
+			if hrp and (hrp.Position - place.fish.Position).Magnitude > 25 then
+				FishingState.AutoFishing = false
+				unequip()
+				say("Going to fish for " .. target .. "...")
+				goTo(place.fish)
+				task.wait(0.5)
+			end
+			if active() then
+				if not playerGui:FindFirstChild("reel") then
+					equipRod()
+				end
+				FishingState.AutoFishing = true
+				waited += 1
+				say("Fishing for " .. target .. " (" .. waited .. "s)")
 			end
 		end
 
@@ -5027,7 +5128,7 @@ end)
 				say("Error: " .. string.sub(tostring(problem), -60))
 				task.wait(3)
 			end
-			task.wait(1)
+			task.wait(0.5)
 		end
 	end
 
