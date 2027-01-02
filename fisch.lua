@@ -4987,51 +4987,6 @@ end)
 		unequip()
 	end
 
-	local function startCasting()
-		if castThread then
-			return
-		end
-		castThread = task.spawn(function()
-			while Session.alive and before do
-				local rod = heldRod()
-				if not rod then
-					task.wait(0.5)
-					continue
-				end
-				local shake = playerGui:FindFirstChild("shakeui")
-				local reel = playerGui:FindFirstChild("reel")
-				if (not shake or not shake.Enabled) and (not reel or not reel.Enabled) then
-					if rod.events:FindFirstChild("reset") then
-						pcall(function()
-							rod.events.reset:FireServer()
-						end)
-					end
-					task.wait(0.1)
-					pcall(function()
-						ReplicatedStorage.packages.Net["RF/FishingRod/Cast"]:InvokeServer(99.5, false, true)
-					end)
-					task.wait(1.05)
-				end
-				shake = playerGui:FindFirstChild("shakeui")
-				if shake and shake.Enabled then
-					local safezone = shake:FindFirstChild("safezone")
-					local button = safezone and safezone:FindFirstChild("button")
-					local scale = button and button.Visible and button:FindFirstChildOfClass("UIScale")
-					if scale then
-						local first = scale.Scale
-						task.wait(0.05)
-						if math.abs(scale.Scale - first) < 0.01 and scale.Scale > 0.9 then
-							pcall(function()
-								ReplicatedStorage.packages.Net["RE/LureShake/Shake"]:FireServer()
-							end)
-							task.wait(0.15)
-						end
-					end
-				end
-				task.wait(0.1)
-			end
-		end)
-	end
 
 	local function fishIn(line)
 		local ok, library = pcall(function()
@@ -5153,10 +5108,57 @@ end)
 		return tool.Parent == localPlayer.Character and tool or nil
 	end
 
+	local fishSpots = {
+		["snook"] = Vector3.new(390, 133, 345),
+		["pike"] = Vector3.new(390, 133, 345),
+		["red snapper"] = Vector3.new(390, 133, 345),
+		["eel"] = Vector3.new(390, 133, 345),
+		["whisker bill"] = Vector3.new(390, 133, 345),
+		["anchovy"] = Vector3.new(130, 135, 630),
+		["flounder"] = Vector3.new(285, 133, 215),
+		["yellowfin tuna"] = Vector3.new(705, 136, 340),
+	}
+
+	local function spotFor(name, place)
+		local saved = Session.getSpot and Session.getSpot(name)
+		if saved then
+			return saved, false
+		end
+		local position = fishSpots[string.lower(name)]
+		if position then
+			return CFrame.new(position + Vector3.new(0, 3, 0)), true
+		end
+		return place.fish, false
+	end
+
+	-- turn toward the nearest open water
+	local function faceWater()
+		local model, _, hrp = character()
+		if not hrp then
+			return
+		end
+		local params = RaycastParams.new()
+		params.FilterType = Enum.RaycastFilterType.Exclude
+		params.FilterDescendantsInstances = {model}
+		params.IgnoreWater = false
+		for _, distance in ipairs({14, 22, 32}) do
+			for turn = 0, 15 do
+				local angle = turn * math.pi / 8
+				local direction = Vector3.new(math.cos(angle), 0, math.sin(angle))
+				local hit = workspace:Raycast(hrp.Position + direction * distance + Vector3.new(0, 4, 0), Vector3.new(0, -40, 0), params)
+				if hit and (hit.Material == Enum.Material.Water or string.find(string.lower(hit.Instance.Name), "water", 1, true)) then
+					hrp.CFrame = CFrame.lookAt(hrp.Position, hrp.Position + direction)
+					return
+				end
+			end
+		end
+	end
+
 	local function work(token)
 		local function active()
 			return Session.alive and token == run
 		end
+		local misses, lastHook = 0, Session.lastCatch
 		local bagFailed = {}
 		local refusals = 0
 		target = nil
@@ -5282,21 +5284,32 @@ end)
 
 			-- 4. not owned: catch it
 			local _, _, hrp = character()
-			if hrp and (hrp.Position - place.fish.Position).Magnitude > 25 then
+			local spot, turnToWater = spotFor(target, place)
+			if hrp and (hrp.Position - spot.Position).Magnitude > 25 then
 				cancelFishing()
+				misses = 0
 				say("Going to fish for " .. target .. "...")
-				goTo(place.fish)
-				task.wait(0.5)
+				goTo(spot)
+				task.wait(0.8)
+				if turnToWater then
+					faceWater()
+				end
+			end
+			if Session.lastCatch ~= lastHook then
+				lastHook = Session.lastCatch
+				misses += 1
+				if misses == 15 then
+					notify("No " .. target .. " yet. Save a spot named " .. target)
+				end
 			end
 			if active() then
 				if not heldRod() then
 					equipRod()
 				end
-				FishingState.AutoCast = false
-				FishingState.AutoShake = false
+				FishingState.AutoCast = true
+				FishingState.AutoShake = true
 				FishingState.AutoReel = true
 				FishingState.AutoFishing = true
-				startCasting()
 				say("Fishing for " .. target)
 			end
 		end
