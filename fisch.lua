@@ -32,6 +32,20 @@ local function notify(msg)
 end
 
 local Session = {alive = true, connections = {}, toggles = {}, menuKey = Enum.KeyCode.RightShift}
+Session.run = function(number, body)
+	local ok, problem = pcall(body)
+	if not ok then
+		warn("Zer0 hub part " .. number .. " failed: " .. tostring(problem))
+		pcall(function()
+			game:GetService("StarterGui"):SetCore("SendNotification", {
+				Title = "Zer0 hub part " .. number .. " failed",
+				Text = string.sub(tostring(problem), -90),
+				Duration = 30,
+			})
+		end)
+	end
+end
+
 local function bind(signal, handler)
 	local connection = signal:Connect(handler)
 	table.insert(Session.connections, connection)
@@ -1738,6 +1752,7 @@ local function createTab(tabName, orderIndex)
 	page.Visible = false
 	page.ZIndex = 4
 	page.Parent = rightContent
+	page.AutomaticCanvasSize = Enum.AutomaticSize.Y
 
 	local pagePad = Instance.new("UIPadding")
 	pagePad.PaddingTop = UDim.new(0, 10)
@@ -2505,7 +2520,7 @@ addToggle(miscList, "Noclip", false, 5, function(v)
 	setNoclip(v)
 end)
 
-do
+;Session.run(1, function()
 	local antiAfk = false
 	local idleConn = bind(localPlayer.Idled, function()
 		if not antiAfk then return end
@@ -2521,13 +2536,13 @@ do
 	addToggle(miscList, "Anti AFK", false, 6, function(v)
 		antiAfk = v
 	end)
-end
+end)
 
 if tabs["Fishing"] then
 	tabs["Fishing"].select()
 end
 
-do
+;Session.run(2, function()
 	local openScale = Instance.new("UIScale")
 	openScale.Scale = 0.7
 	openScale.Parent = mainWindow
@@ -2547,9 +2562,9 @@ do
 		gradient.Parent = stroke
 		TweenService:Create(gradient, TweenInfo.new(3, Enum.EasingStyle.Linear, Enum.EasingDirection.InOut, -1), {Rotation = 360}):Play()
 	end
-end
+end)
 
-do
+;Session.run(3, function()
 
 	local field = Instance.new("Frame")
 	field.Size = UDim2.new(1, 0, 1, 0)
@@ -2632,7 +2647,7 @@ do
 		addPress(obj)
 	end
 	mainWindow.DescendantAdded:Connect(addPress)
-end
+end)
 
 if not reelControllerModule then
 	notify("Reel hook unavailable on this executor")
@@ -2651,7 +2666,7 @@ screenGui.Destroying:Connect(function()
 	MiscState.InfiniteJump = false
 end)
 
-do
+;Session.run(4, function()
 	local grip = Instance.new("TextButton")
 	grip.Name = "ResizeGrip"
 	grip.Text = ""
@@ -2702,9 +2717,9 @@ do
 		moveConn:Disconnect()
 		endConn:Disconnect()
 	end)
-end
+end)
 
-do
+;Session.run(5, function()
 	local saved = {}
 	local boosting = false
 	local run = 0
@@ -2840,9 +2855,9 @@ do
 	screenGui.Destroying:Connect(function()
 		setBoost(false)
 	end)
-end
+end)
 
-do
+;Session.run(6, function()
 	local function make(class, props, parent)
 		local obj = Instance.new(class)
 		for k, v in pairs(props) do obj[k] = v end
@@ -3069,9 +3084,9 @@ do
 		end
 	end
 	Session.island = island
-end
+end)
 
-do
+;Session.run(7, function()
 	local duration = 5
 	local fishCount = 0
 	local shownAt = nil
@@ -3266,9 +3281,9 @@ do
 		FishingState.ProgressSpeedEnabled = false
 		FishingState.FreezeFish = false
 	end)
-end
+end)
 
-do
+;Session.run(8, function()
 	local fileName = "Zer0Hub_position_" .. tostring(game.PlaceId) .. ".json"
 	local HttpService = game:GetService("HttpService")
 	local spots = {}
@@ -3390,9 +3405,9 @@ do
 		picker.SetOptions(names(), selected)
 		store()
 	end)
-end
+end)
 
-do
+;Session.run(9, function()
 	local section = createCollapsibleSection(farmPage, "Heaven's Rod", 1, true)
 	local HttpService = game:GetService("HttpService")
 	local fileName = "Zer0Hub_heaven.json"
@@ -3807,6 +3822,9 @@ do
 		if Session.stopMoney then
 			Session.stopMoney()
 		end
+		if Session.stopAngler then
+			Session.stopAngler()
+		end
 		Session.island.begin("heaven", "Heaven's Rod")
 		task.spawn(function()
 			local ok, result
@@ -3827,9 +3845,9 @@ do
 		end)
 	end)
 
-end
+end)
 
-do
+;Session.run(10, function()
 	local section = createCollapsibleSection(farmPage, "Other Farming", 2, true)
 	local moneyRods = {"Halibut Harpoon", "Black Fairy", "Olympian Godbreaker", "Remembrance", "Oppressor"}
 	local xpRods = {"Pinion's Aria", "Great Rod of Oscar", "Wisdom Rod", "Celestial Rod", "No-Life Rod"}
@@ -4307,6 +4325,9 @@ do
 		if Session.stopHeaven then
 			Session.stopHeaven()
 		end
+		if Session.stopAngler then
+			Session.stopAngler()
+		end
 		before = before or {
 			fishing = FishingState.AutoFishing,
 			cast = FishingState.AutoCast,
@@ -4339,9 +4360,9 @@ do
 		start("xp", enabled)
 	end)
 
-end
+end)
 
-do
+;Session.run(11, function()
 	local rodList = {
 		"Decayed Rod", "Plaguereaver", "Bloomspire", "Verdant Oath", "Toxinburst Rod", "Gardenkeeper Rod",
 		"Sweet-Stinger", "Apollo's Sunshot", "Bellona's Waraxe", "Olympian Godbreaker", "Poseidon's Lance",
@@ -4715,9 +4736,442 @@ do
 	windowButton(windowSec, "Open / Close Boat Shop", "shipwright", 1)
 	windowButton(windowSec, "Open / Close Black Market", "BlackMarket", 2)
 	windowButton(windowSec, "Open / Close Daily Shop", "DailyShop", 3)
-end
+end)
 
-do
+;Session.run(12, function()
+	local places = {
+		["Moosewood Village"] = {
+			npc = "Moosewood Angler",
+			talk = CFrame.new(480.9, 150.53, 297.84) * CFrame.Angles(math.rad(-180), math.rad(6.76), math.rad(180)),
+			fish = CFrame.new(552.99, 152.77, 312.96) * CFrame.Angles(math.rad(-3.53), math.rad(67.66), math.rad(4.47)),
+		},
+		["Roslit Hamlet"] = {
+			npc = "Roslit Angler",
+			talk = CFrame.new(-1508.89, 138.34, 690.73) * CFrame.Angles(math.rad(0), math.rad(52.16), math.rad(0)),
+			fish = CFrame.new(-1513.76, 139.45, 789.97) * CFrame.Angles(math.rad(180), math.rad(-14.57), math.rad(180)),
+		},
+		["Sunstone Island"] = {
+			npc = "Sunstone Angler",
+			talk = CFrame.new(-888.62, 133.81, -1113.74) * CFrame.Angles(math.rad(0), math.rad(-1.68), math.rad(0)),
+			fish = CFrame.new(-839.29, 133.17, -1180.25) * CFrame.Angles(math.rad(0), math.rad(-57.53), math.rad(0)),
+		},
+		["Terrapin Island"] = {
+			npc = "Terrapin Angler",
+			talk = CFrame.new(-152.03, 144.14, 1954.19) * CFrame.Angles(math.rad(0), math.rad(9.48), math.rad(0)),
+			fish = CFrame.new(-201.69, 131.45, 1886.81) * CFrame.Angles(math.rad(0), math.rad(-3.26), math.rad(0)),
+		},
+		["The Depths"] = {
+			npc = "The Depths Angler",
+			talk = CFrame.new(978.78, -702.87, 1233.94) * CFrame.Angles(math.rad(-0.0), math.rad(-59.84), math.rad(-0.0)),
+			fish = CFrame.new(869.58, -737.92, 1243.95) * CFrame.Angles(math.rad(180), math.rad(86.16), math.rad(-180)),
+		},
+		["Ancient Isle"] = {
+			npc = "Ancient Isle Angler",
+			talk = CFrame.new(5734.25, 176.99, -48.81) * CFrame.Angles(math.rad(0), math.rad(-45.14), math.rad(0)),
+			fish = CFrame.new(6004.94, 240.49, 553.8) * CFrame.Angles(math.rad(-180), math.rad(50.52), math.rad(180)),
+		},
+		["Forsaken Shores"] = {
+			npc = "Forsaken Shores Angler",
+			talk = CFrame.new(-2699.14, 164.75, 1797.4) * CFrame.Angles(math.rad(-180), math.rad(84.19), math.rad(180)),
+			fish = CFrame.new(-2697.19, 139.65, 1852.08) * CFrame.Angles(math.rad(0), math.rad(-87.56), math.rad(0)),
+		},
+		["Crimson Cavern"] = {
+			npc = "Crimson Cavern Angler",
+			talk = CFrame.new(-1068.99, -360.98, -4813.3) * CFrame.Angles(math.rad(0), math.rad(77.28), math.rad(0)),
+			fish = CFrame.new(-1109.38, -364.76, -4836.36) * CFrame.Angles(math.rad(0), math.rad(-58.35), math.rad(0)),
+		},
+		["Luminescent Cavern"] = {
+			npc = "Luminescent Cavern Angler",
+			talk = CFrame.new(-1042.94, -336.85, -4081.59) * CFrame.Angles(math.rad(180), math.rad(40.76), math.rad(180)),
+			fish = CFrame.new(-1028.78, -337.57, -4096.74) * CFrame.Angles(math.rad(0), math.rad(-66.91), math.rad(0)),
+		},
+		["Scoria Reach"] = {
+			npc = "ScoriaReachAngler",
+			talk = CFrame.new(-5137.95, 153.8, -1331.79) * CFrame.Angles(math.rad(-180), math.rad(-49.17), math.rad(-180)),
+			fish = CFrame.new(-5431.78, 185.61, -1582.82) * CFrame.Angles(math.rad(0), math.rad(79.88), math.rad(0)),
+		},
+	}
+	local order = {"Moosewood Village", "Roslit Hamlet", "Sunstone Island", "Terrapin Island", "The Depths", "Ancient Isle", "Forsaken Shores", "Crimson Cavern", "Luminescent Cavern", "Scoria Reach"}
+	local keywords = {
+		Moosewood = "Moosewood Village", Roslit = "Roslit Hamlet", Sunstone = "Sunstone Island",
+		Terrapin = "Terrapin Island", ["The Depths"] = "The Depths", ["Ancient Isle"] = "Ancient Isle",
+		["Forsaken Shores"] = "Forsaken Shores", ["Crimson Cavern"] = "Crimson Cavern",
+		["Luminescent Cavern"] = "Luminescent Cavern", ["Scoria Reach"] = "Scoria Reach",
+	}
+	local selected = "Moosewood Village"
+	local run, completed = 0, 0
+	local before = nil
+	local setToggle = nil
+
+	local function say(message)
+		Session.island.status("angler", message)
+	end
+
+	local function readQuest()
+		local ok, quest = pcall(function()
+			local main = playerGui.hud.deviceinset.quests.template.main
+			local heading, line = main.subtitle.ContentText, main.Line1.ContentText
+			if heading == "" or line == "" then
+				return nil
+			end
+			local area = nil
+			for word, place in pairs(keywords) do
+				if string.find(heading, word, 1, true) then
+					area = place
+					break
+				end
+			end
+			if not area and not string.find(heading, "Angler", 1, true) then
+				return nil
+			end
+			return {line = line, area = area}
+		end)
+		return ok and quest or nil
+	end
+
+	local function character()
+		local model = localPlayer.Character
+		return model, model and model:FindFirstChildOfClass("Humanoid"), model and model:FindFirstChild("HumanoidRootPart")
+	end
+
+	-- the caught tool whose name appears in the quest line
+	local function questFish(quest)
+		local best = nil
+		local line = string.lower(quest.line)
+		for _, place in ipairs({localPlayer:FindFirstChildOfClass("Backpack"), localPlayer.Character}) do
+			for _, tool in ipairs(place and place:GetChildren() or {}) do
+				if tool:IsA("Tool") and not tool:FindFirstChild("events") and string.find(line, string.lower(tool.Name), 1, true) then
+					if not best or #tool.Name > #best.Name then
+						best = tool
+					end
+				end
+			end
+		end
+		return best
+	end
+
+	local function goTo(target)
+		local _, _, hrp = character()
+		if not hrp then
+			return false
+		end
+		hrp.Anchored = true
+		hrp.CFrame = target
+		task.wait(1.5)
+		if hrp.Parent then
+			hrp.Anchored = false
+		end
+		return true
+	end
+
+	local function clickOption()
+		local button = nil
+		for _ = 1, 30 do
+			local options = playerGui:FindFirstChild("options")
+			local safezone = options and options:FindFirstChild("safezone")
+			local choice = safezone and safezone:FindFirstChild("1option")
+			if choice then
+				button = choice:IsA("GuiButton") and choice or choice:FindFirstChildWhichIsA("GuiButton", true)
+				break
+			end
+			task.wait(0.1)
+		end
+		if not button then
+			return false
+		end
+		if firesignal then
+			pcall(firesignal, button.MouseButton1Click)
+			pcall(firesignal, button.Activated)
+		else
+			pcall(function()
+				local guiService = game:GetService("GuiService")
+				guiService.SelectedObject = button
+				task.wait(0.1)
+				VirtualInputManager:SendKeyEvent(true, Enum.KeyCode.Return, false, game)
+				task.wait(0.05)
+				VirtualInputManager:SendKeyEvent(false, Enum.KeyCode.Return, false, game)
+				task.wait(0.1)
+				guiService.SelectedObject = nil
+			end)
+		end
+		return true
+	end
+
+	local function talkTo(place)
+		if not goTo(place.talk) then
+			return false
+		end
+		local prompt = nil
+		for _ = 1, 20 do
+			local world = workspace:FindFirstChild("world")
+			local npcs = world and world:FindFirstChild("npcs")
+			local npc = (npcs and npcs:FindFirstChild(place.npc)) or workspace:FindFirstChild(place.npc)
+			prompt = npc and npc:FindFirstChildWhichIsA("ProximityPrompt", true)
+			if prompt then
+				break
+			end
+			task.wait(0.25)
+		end
+		if not prompt then
+			say("Could not find " .. place.npc)
+			return false
+		end
+		if fireproximityprompt then
+			prompt.HoldDuration = 0
+			fireproximityprompt(prompt)
+		else
+			firePromptFast(prompt)
+		end
+		task.wait(1)
+		clickOption()
+		task.wait(1.5)
+		return true
+	end
+
+	local function work(token)
+		local function active()
+			return Session.alive and token == run
+		end
+		while active() do
+			local place = places[selected]
+			local quest = readQuest()
+			if not quest then
+				FishingState.AutoFishing = false
+				say("Getting a quest from " .. place.npc .. "...")
+				talkTo(place)
+				if active() and not readQuest() then
+					say("No quest yet. Trying again shortly")
+					task.wait(20)
+				end
+			else
+				place = places[quest.area or selected] or place
+				local fish = questFish(quest)
+				if fish then
+					FishingState.AutoFishing = false
+					say("Handing in " .. fish.Name .. "...")
+					task.wait(1.5)
+					local _, humanoid = character()
+					if humanoid and goTo(place.talk) and fish.Parent then
+						humanoid:UnequipTools()
+						humanoid:EquipTool(fish)
+						task.wait(0.5)
+						talkTo(place)
+						if not fish.Parent then
+							completed += 1
+							notify("Angler quests completed: " .. completed)
+						else
+							say("Hand-in not accepted. Retrying")
+							task.wait(8)
+						end
+					end
+				else
+					local _, _, hrp = character()
+					if hrp and (hrp.Position - place.fish.Position).Magnitude > 25 then
+						FishingState.AutoFishing = false
+						say("Going to fish...")
+						goTo(place.fish)
+					end
+					if active() then
+						if not playerGui:FindFirstChild("reel") then
+							equipRod()
+						end
+						FishingState.AutoFishing = true
+						say("Fishing: " .. quest.line)
+					end
+				end
+			end
+			task.wait(1)
+		end
+	end
+
+	local function stop()
+		run += 1
+		if before then
+			FishingState.AutoFishing = before.fishing
+			FishingState.AutoCast = before.cast
+			FishingState.AutoShake = before.shake
+			FishingState.AutoReel = before.reel
+			AutoState.AutoSell = before.sell
+			before = nil
+			Session.island.finish("angler")
+		end
+	end
+	Session.stopAngler = function()
+		if before then
+			stop()
+			setToggle(false)
+		end
+	end
+
+	local section = createCollapsibleSection(autoPage, "Auto Angler", 0, true)
+	addDropdown(section, "Select Angler", order, selected, 1, function(v)
+		selected = v
+	end)
+	setToggle = addToggle(section, "Auto Angler Quest", false, 2, function(enabled)
+		if not enabled then
+			stop()
+			return
+		end
+		if Session.stopMoney then
+			Session.stopMoney()
+		end
+		if Session.stopHeaven then
+			Session.stopHeaven()
+		end
+		before = before or {
+			fishing = FishingState.AutoFishing,
+			cast = FishingState.AutoCast,
+			shake = FishingState.AutoShake,
+			reel = FishingState.AutoReel,
+			sell = AutoState.AutoSell,
+		}
+		FishingState.AutoCast = true
+		FishingState.AutoShake = true
+		FishingState.AutoReel = true
+		AutoState.AutoSell = false
+		run += 1
+		Session.island.begin("angler", "Angler Quest")
+		task.spawn(work, run)
+	end)
+end)
+
+;Session.run(13, function()
+	local huntNames = {
+		"Dreadfin Hunt",
+		"Baby Bloop Fish",
+		"Bloop Fish",
+		"Whales Pool",
+		"Orcas Pool",
+		"The Kraken Pool",
+		"Ancient Depth Serpent",
+		"Animal Pool",
+		"Plesiosaur Hunt",
+		"Goldwraith Hunt",
+		"Reef Titan Hunt",
+		"Sunken Reliquary",
+		"Omnithal Hunt",
+		"Animal Pool - Second Sea",
+		"Octophant Pool Without Elephant",
+		"Sea Leviathan Pool",
+		"Isonade",
+		"Forsaken Veil - Scylla",
+		"Blue Moon - Second Sea",
+		"Blue Moon - First Sea",
+		"Great White Shark",
+		"LEGO",
+		"LEGO - Studolodon",
+		"Mosslurker",
+		"Narwhal",
+		"Whale Shark",
+		"Birthday Megalodon",
+		"Colossal Blue Dragon",
+		"Colossal Ancient Dragon",
+		"Colossal Ethereal Dragon",
+		"Megalodon Ancient",
+		"Megalodon Default",
+		"Megalodon Phantom",
+		"Skeletal Leviathan Hunt",
+		"Pliosaur Hunt",
+		"Toxic Boil",
+		"Flower Guardian Hunt",
+		"Rotbloom Hunt",
+		"Sovereign Beam",
+		"Megamouth Hunt",
+		"Humpback Whale Pool"
+	}
+	local known = {}
+	for _, name in ipairs(huntNames) do
+		known[string.lower(name)] = true
+	end
+	local marks = {}
+	local enabled = false
+	local round = 0
+
+	local function clearAll()
+		for zone, mark in pairs(marks) do
+			mark:Destroy()
+			marks[zone] = nil
+		end
+	end
+
+	local function isHunt(name)
+		local lower = string.lower(name)
+		return known[lower] or string.find(lower, "hunt", 1, true) ~= nil
+	end
+
+	local function addMark(zone)
+		local board = Instance.new("BillboardGui")
+		board.Name = "Zer0HuntMark"
+		board.Adornee = zone
+		board.AlwaysOnTop = true
+		board.Size = UDim2.fromOffset(170, 38)
+		board.ResetOnSpawn = false
+		board.Parent = playerGui
+		local label = Instance.new("TextLabel")
+		label.Size = UDim2.new(1, 0, 1, 0)
+		label.BackgroundColor3 = Color3.new(0, 0, 0)
+		label.BackgroundTransparency = 0.2
+		label.TextColor3 = Color3.new(1, 1, 1)
+		label.Font = Enum.Font.GothamBold
+		label.TextSize = 12
+		label.Parent = board
+		Instance.new("UICorner", label).CornerRadius = UDim.new(0, 10)
+		local stroke = Instance.new("UIStroke", label)
+		stroke.Color = Color3.fromRGB(255, 70, 140)
+		stroke.Thickness = 1.5
+		stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+		marks[zone] = board
+		return board
+	end
+
+	local function refresh()
+		local zones = workspace:FindFirstChild("zones")
+		local fishing = zones and zones:FindFirstChild("fishing")
+		local present = {}
+		local _, root = localPlayer.Character, localPlayer.Character and localPlayer.Character:FindFirstChild("HumanoidRootPart")
+		for _, zone in ipairs(fishing and fishing:GetChildren() or {}) do
+			if isHunt(zone.Name) and (zone:IsA("BasePart") or zone:IsA("Model")) then
+				present[zone] = true
+				local board = marks[zone]
+				if not board then
+					board = addMark(zone)
+					notify("Hunt found: " .. zone.Name)
+				end
+				local position = zone:IsA("BasePart") and zone.Position or zone:GetPivot().Position
+				local away = root and math.floor((position - root.Position).Magnitude) or 0
+				board.TextLabel.Text = zone.Name .. "\n" .. away .. " studs"
+			end
+		end
+		for zone, mark in pairs(marks) do
+			if not present[zone] then
+				mark:Destroy()
+				marks[zone] = nil
+			end
+		end
+	end
+
+	addToggle(miscList, "Mark All Hunts", false, 0, function(value)
+		enabled = value
+		round += 1
+		if not value then
+			clearAll()
+			return
+		end
+		local mine = round
+		task.spawn(function()
+			while Session.alive and enabled and mine == round do
+				pcall(refresh)
+				task.wait(1)
+			end
+		end)
+	end)
+	screenGui.Destroying:Connect(function()
+		enabled = false
+		clearAll()
+	end)
+end)
+
+;Session.run(14, function()
 	local bindSec = createCollapsibleSection(settingsPage, "Keybinds", 4, true)
 	local rows = {}
 	local listening = nil
@@ -4850,7 +5304,7 @@ do
 			end
 		end
 	end)
-end
+end)
 
 screenGui.Destroying:Connect(function()
 	Session.alive = false
