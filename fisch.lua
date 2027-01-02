@@ -3057,6 +3057,11 @@ end)
 		tween(counter, {Value = total}, 0.6)
 		draw()
 	end
+	island.title = function(name, heading)
+		if owner == name then
+			title.Text = heading
+		end
+	end
 	island.status = function(name, message)
 		if owner == name then
 			detail.Text = message
@@ -5161,7 +5166,69 @@ end)
 				end
 			end
 		end
-		return best
+		if best then
+			return best
+		end
+		local wanted = string.lower(name)
+		local ok, library = pcall(function()
+			return require(ReplicatedStorage.shared.modules.library.fish)
+		end)
+		for _, tool in ipairs(tools) do
+			if string.find(string.lower(tool.Name), wanted, 1, true) and not (ok and library[tool.Name]) then
+				return tool
+			end
+		end
+		return nil
+	end
+
+	-- try any equip call the game has for bag items
+	local function remoteEquip(name)
+		local copy = ownedCopies(name)[1]
+		if not copy then
+			return nil
+		end
+		pcall(function()
+			for _, remote in ipairs(ReplicatedStorage.packages.Net:GetChildren()) do
+				local lower = string.lower(remote.Name)
+				local aboutItems = string.find(lower, "backpack", 1, true) or string.find(lower, "inventory", 1, true)
+					or string.find(lower, "item", 1, true) or string.find(lower, "hotbar", 1, true) or string.find(lower, "fish", 1, true)
+				if aboutItems and string.find(lower, "equip", 1, true) and not string.find(lower, "unequip", 1, true)
+					and not string.find(lower, "rod", 1, true) and not fishTool(name) then
+					task.spawn(pcall, function()
+						if remote:IsA("RemoteFunction") then
+							remote:InvokeServer(copy.key)
+						elseif remote:IsA("RemoteEvent") then
+							remote:FireServer(copy.key)
+						end
+					end)
+					task.wait(1)
+				end
+			end
+		end)
+		return fishTool(name)
+	end
+
+	local reported = false
+	local function report(name)
+		if reported then
+			return
+		end
+		reported = true
+		local lines = {"Zer0 angler: could not hold " .. name}
+		for _, tool in ipairs(localPlayer.Backpack:GetChildren()) do
+			table.insert(lines, "tool: " .. tool.Name .. " | link: " .. tostring(linkName(tool)))
+		end
+		for _, remote in ipairs(ReplicatedStorage.packages.Net:GetChildren()) do
+			if string.find(string.lower(remote.Name), "equip", 1, true) then
+				table.insert(lines, "remote: " .. remote.Name)
+			end
+		end
+		local text = table.concat(lines, "\n")
+		warn(text)
+		if setclipboard then
+			pcall(setclipboard, text)
+			notify("Equip details copied to clipboard")
+		end
 	end
 
 	local function pressButton(button)
@@ -5244,11 +5311,15 @@ end)
 		if not humanoid then
 			return nil
 		end
+		localPlayer:WaitForChild("Backpack", 5)
 		local tool = fishTool(name)
 		if not tool and #ownedCopies(name) > 0 then
-			tool = tapInBag(name)
+			tool = remoteEquip(name) or tapInBag(name)
 		end
 		if not tool then
+			if #ownedCopies(name) > 0 then
+				pcall(report, name)
+			end
 			return nil
 		end
 		for _ = 1, 3 do
@@ -5265,7 +5336,7 @@ end)
 	end
 
 	local dock = Vector3.new(358.6, 133.6, 236.1)
-	local dockSpot = CFrame.lookAt(dock, dock + Vector3.new(1, 0, 0))
+	local dockSpot = CFrame.lookAt(dock, dock + Vector3.new(-1, 0, 0))
 	local fishSpots = {}
 	for _, name in ipairs({"snook", "pike", "red snapper", "eel", "whisker bill", "anchovy", "flounder", "yellowfin tuna"}) do
 		fishSpots[name] = dockSpot
@@ -5364,19 +5435,35 @@ end)
 		target = nil
 
 		local function countdown(seconds)
-			for left = seconds, 1, -1 do
-				if not active() then
-					return
-				end
+			local ends = os.clock() + seconds
+			while active() and os.clock() < ends do
+				local left = math.ceil(ends - os.clock())
 				say(string.format("Angler cooldown %d:%02d", math.floor(left / 60), left % 60))
-				task.wait(1)
+				task.wait(0.25)
 			end
+		end
+
+		local function showCount()
+			Session.island.title("angler", "Angler Quest  |  " .. completed .. " done")
+		end
+
+		local function finished()
+			completed += 1
+			showCount()
+			notify("Angler quests completed: " .. completed)
+			Session.anglerReady = os.clock() + 120
 		end
 
 		-- 1. no quest running: visit, wait out any cooldown, take the quest
 		local function takeQuest()
 			local place = places[selected]
 			cancelFishing()
+			if Session.anglerReady and os.clock() < Session.anglerReady then
+				countdown(Session.anglerReady - os.clock())
+				if not active() then
+					return
+				end
+			end
 			local prompt = visit(place)
 			if not prompt or not active() then
 				return
@@ -5404,7 +5491,7 @@ end)
 				local heading, line = trackerText()
 				say("No quest read. Tracker: " .. heading .. " | " .. line)
 				task.wait(6)
-				countdown(45)
+				countdown(15)
 			end
 		end
 
@@ -5437,12 +5524,10 @@ end)
 			task.wait(1.5)
 			local now = readQuest()
 			if not held.Parent or not now or now.line ~= quest.line then
-				completed += 1
 				refusals = 0
 				askedFor = nil
-				notify("Angler quests completed: " .. completed)
+				finished()
 				unequip()
-				countdown(5)
 				takeQuest()
 				return
 			end
@@ -5457,6 +5542,7 @@ end)
 		end
 
 		local function cycle()
+			showCount()
 			local quest = readQuest()
 			if not quest then
 				takeQuest()
@@ -5488,9 +5574,7 @@ end)
 					end
 					local now = readQuest()
 					if prompt and (not now or now.line ~= quest.line) then
-						completed += 1
-						notify("Angler quests completed: " .. completed)
-						countdown(5)
+						finished()
 						return
 					end
 					if askedFor ~= target then
